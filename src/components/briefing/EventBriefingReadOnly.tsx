@@ -3,7 +3,6 @@
 import { useRef, useState } from 'react';
 import type { EventItem } from '@/types/database';
 import { useAgenda } from '@/context/AgendaContext';
-import { isEventAssignedToMember } from '@/lib/workspace';
 import {
   buildBriefingDocumentData,
   loadEventBriefingDrafts,
@@ -25,15 +24,9 @@ import { Plus, Save, Trash2 } from 'lucide-react';
  * - Briefing de Edição: único briefing editável diretamente na Agenda.
  */
 export function EventBriefingReadOnly({ event }: { event: EventItem }) {
-  const { clients, employees, loggedEmployeeId, canManage, saveEvent, toast } = useAgenda();
+  const { clients, loggedEmployeeId, saveEvent, toast } = useAgenda();
   const clientObj = event.client || clients.find((c) => c.id === event.client_id);
-  const loggedMember = employees.find((e) => e.id === loggedEmployeeId);
-  const isModelRole = loggedMember?.funcao === 'modelo' || loggedMember?.funcao === 'criadora';
-  const isAssignedToEvent = isEventAssignedToMember(
-    event as unknown as Record<string, unknown>,
-    loggedEmployeeId
-  );
-  const canEditEdicao = canManage || !isModelRole || isAssignedToEvent;
+  const canEditEdicao = Boolean(loggedEmployeeId);
 
   const [viewerOpen, setViewerOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);

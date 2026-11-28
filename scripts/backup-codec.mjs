@@ -11,7 +11,7 @@ export function verifyBundle(bundle){
    if(typeof file.base64!=='string'||sha256(Buffer.from(file.base64,'base64'))!==file.sha256)throw new Error('Integridade de arquivo inválida.');
    files.set(file.path,file);
  }
- for(const name of ['agency_members','agency_records','agency_audit','agency_requests']){
+ for(const name of ['agency_members','agency_records','agency_audit','agency_requests',...(bundle.tables.agency_feedback ? ['agency_feedback'] : [])]){
    if(!Array.isArray(bundle.tables[name]))throw new Error(`Tabela ${name} ausente.`);
    if(bundle.manifest?.[name] && (bundle.manifest[name].count!==bundle.tables[name].length || bundle.manifest[name].sha256!==sha256(Buffer.from(JSON.stringify(bundle.tables[name]))))) throw new Error(`Manifesto divergente: ${name}.`);
  }

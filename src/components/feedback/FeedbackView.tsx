@@ -1,345 +1,180 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
-import {
-  Download,
-  FileText,
-  MessageSquarePlus,
-  Send,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
-
-interface FeedbackItem {
-  id: string;
-  employee_id: string;
-  employee_name: string;
-  texto: string;
-  arquivo_nome?: string;
-  arquivo_tipo?: string;
-  arquivo_tamanho?: number;
-  arquivo_data_url?: string;
-  criado_em: string;
-}
-
-const STORAGE_KEY = 'navegando_mkt_feedbacks_v1';
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
-
-function formatBytes(bytes?: number): string {
-  if (!bytes || bytes <= 0) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+import { IS_DEMO } from '@/lib/app-mode';
+import { canReadFeedback, MAX_FEEDBACK_IMAGE_BYTES, type FeedbackRecord } from '@/lib/feedback';
+import { RefreshCw, Send, Upload, X } from 'lucide-react';
 
 export function FeedbackView() {
-  const { employees, loggedEmployeeId, canManage, toast } = useAgenda();
-  const currentMember = employees.find((e) => e.id === loggedEmployeeId);
+  const { clients, loggedEmployeeId, toast } = useAgenda();
+  const reviewer = canReadFeedback({ employee_id: loggedEmployeeId });
+  const [clientId, setClientId] = useState('');
+  const [description, setDescription] = useState('');
+  const [screenshot, setScreenshot] = useState<{ name: string; dataUrl: string } | null>(null);
+  const [reading, setReading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [items, setItems] = useState<FeedbackRecord[]>([]);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [sent, setSent] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const fileVersion = useRef(0);
+  const operation = useRef<{ payload: string; id: string } | null>(null);
+  const inFlight = useRef(false);
 
-  const [items, setItems] = useState<FeedbackItem[]>([]);
-  const [hydrated, setHydrated] = useState(false);
-
-  const [texto, setTexto] = useState('');
-  const [fileName, setFileName] = useState('');
-  const [fileType, setFileType] = useState('');
-  const [fileSize, setFileSize] = useState<number>(0);
-  const [fileDataUrl, setFileDataUrl] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const load = useCallback(async (targetPage = 0) => {
+    if (!reviewer || IS_DEMO) return;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const response = await fetch(`/api/feedback?page=${targetPage}`, { cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Não foi possível consultar as solicitações.');
+      setItems(result.items);
+      setPage(targetPage);
+      setHasMore(result.hasMore);
+    } catch (error) { setLoadError(error instanceof Error ? error.message : 'Falha ao consultar.'); }
+    finally { setLoading(false); }
+  }, [reviewer]);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setItems(parsed);
-        }
-      } catch {
-        // Mantém lista vazia caso armazenamento local não esteja disponível
-      } finally {
-        setHydrated(true);
-      }
-    });
-  }, []);
+    const timer = setTimeout(() => { void load(); }, 0);
+    return () => clearTimeout(timer);
+  }, [load]);
 
-  const persistItems = (next: FeedbackItem[]): boolean => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      return true;
-    } catch {
-      return false;
-    }
+  const removeScreenshot = () => {
+    fileVersion.current++;
+    setReading(false);
+    setScreenshot(null);
+    if (fileInput.current) fileInput.current.value = '';
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const selectScreenshot = (file?: File) => {
     if (!file) return;
-    if (file.size > MAX_UPLOAD_BYTES) {
-      toast('O arquivo deve ter no máximo 4 MB.', 'error');
-      e.target.value = '';
+    const version = ++fileVersion.current;
+    setScreenshot(null);
+    setReading(false);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
+        file.size > MAX_FEEDBACK_IMAGE_BYTES) {
+      if (fileInput.current) fileInput.current.value = '';
+      toast('Selecione um print PNG, JPG ou WebP de até 1 MB.', 'error');
       return;
     }
+    setReading(true);
     const reader = new FileReader();
     reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      setFileName(file.name);
-      setFileType(file.type || 'application/octet-stream');
-      setFileSize(file.size);
-      setFileDataUrl(result);
+      if (version !== fileVersion.current) return;
+      setReading(false);
+      if (typeof reader.result === 'string') setScreenshot({ name: file.name, dataUrl: reader.result });
+    };
+    reader.onerror = () => {
+      if (version !== fileVersion.current) return;
+      setReading(false);
+      toast('Não foi possível ler o print. Selecione novamente.', 'error');
     };
     reader.readAsDataURL(file);
   };
 
-  const clearSelectedFile = () => {
-    setFileName('');
-    setFileType('');
-    setFileSize(0);
-    setFileDataUrl('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (inFlight.current || !clientId || !description.trim() || !screenshot) return;
+    if (IS_DEMO) { toast('Entre no sistema conectado para enviar seu feedback.', 'info'); return; }
+    const fields = { clientId, description: description.trim(), screenshot };
+    const payload = JSON.stringify(fields);
+    if (operation.current?.payload !== payload) operation.current = { payload, id: crypto.randomUUID() };
+    inFlight.current = true;
+    setSending(true);
+    setSent(false);
+    try {
+      const response = await fetch('/api/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fields, id: operation.current.id }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.saved) throw new Error(result.error || 'O envio não foi confirmado.');
+      setClientId('');
+      setDescription('');
+      removeScreenshot();
+      operation.current = null;
+      setSent(true);
+      toast('Feedback recebido. Guilherme poderá consultar a solicitação.', 'success');
+      if (reviewer) void load(0);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível enviar. Seu formulário foi preservado.', 'error');
+    } finally { inFlight.current = false; setSending(false); }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = texto.trim();
-    if (!trimmed && !fileDataUrl) {
-      toast('Envie um arquivo ou escreva seu feedback antes de salvar.', 'error');
-      return;
-    }
-
-    const newItem: FeedbackItem = {
-      id: `fb-${crypto.randomUUID()}`,
-      employee_id: loggedEmployeeId || 'desconhecido',
-      employee_name: currentMember?.nome || 'Membro da Equipe',
-      texto: trimmed,
-      ...(fileDataUrl
-        ? {
-            arquivo_nome: fileName,
-            arquivo_tipo: fileType,
-            arquivo_tamanho: fileSize,
-            arquivo_data_url: fileDataUrl,
-          }
-        : {}),
-      criado_em: new Date().toISOString(),
-    };
-
-    const next = [newItem, ...items];
-    if (!persistItems(next)) {
-      toast(
-        'Não foi possível salvar no navegador (limite de espaço atingido). Tente um arquivo menor.',
-        'error'
-      );
-      return;
-    }
-
-    setItems(next);
-    setTexto('');
-    clearSelectedFile();
-    toast('Feedback enviado com sucesso!', 'success');
-  };
-
-  const handleDelete = (id: string) => {
-    const next = items.filter((item) => item.id !== id);
-    persistItems(next);
-    setItems(next);
-    toast('Feedback removido.', 'info');
-  };
-
-  const visibleItems = canManage
-    ? items
-    : items.filter((item) => item.employee_id === loggedEmployeeId);
-
+  const fieldClass = 'w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[var(--ui-accent)]';
   return (
-    <div className="flex flex-col gap-6 pb-12 max-w-4xl mx-auto">
-      {/* Cabeçalho */}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ui-accent)]">
-          <MessageSquarePlus className="w-4 h-4" />
-          <span>Feedback</span>
-        </div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-foreground font-heading">
-          Enviar Feedback
-        </h2>
-        <p className="text-xs sm:text-sm text-zinc-400">
-          Anexe um arquivo (opcional) e escreva livremente o que quiser compartilhar.
-        </p>
-      </div>
-
-      {/* Formulário com apenas Upload + Texto livre */}
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-4 sm:p-6 flex flex-col gap-5 shadow-sm"
-      >
-        {/* 1. Campo de Upload */}
-        <div className="flex flex-col gap-2">
-          <label className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-            Upload de arquivo
-          </label>
-          <input
-            ref={fileInputRef}
-            type="file"
-            onChange={handleFileChange}
-            className="hidden"
-            id="feedback-file-upload"
-          />
-
-          {!fileDataUrl ? (
-            <label
-              htmlFor="feedback-file-upload"
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--ui-border)] hover:border-[var(--ui-accent)] bg-[var(--ui-raised)]/60 hover:bg-[var(--ui-raised)] py-7 px-4 text-center cursor-pointer transition-colors"
-            >
-              <Upload className="w-6 h-6 text-[var(--ui-accent)]" />
-              <span className="text-xs sm:text-sm font-semibold text-foreground">
-                Clique para selecionar um arquivo
-              </span>
-              <span className="text-[11px] text-zinc-400">
-                Imagem, PDF, documento ou print (máx. 4 MB)
-              </span>
-            </label>
-          ) : (
-            <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                {fileType.startsWith('image/') ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={fileDataUrl}
-                    alt={fileName}
-                    className="w-12 h-12 rounded-lg object-cover border border-[var(--ui-border)] shrink-0"
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-lg bg-[var(--ui-accent)]/15 text-[var(--ui-accent)] flex items-center justify-center shrink-0">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-foreground truncate">
-                    {fileName}
-                  </div>
-                  <div className="text-[11px] text-zinc-400">{formatBytes(fileSize)}</div>
-                </div>
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-12">
+      <header>
+        <h2 className="text-xl font-extrabold sm:text-2xl">Feedback do sistema</h2>
+        <p className="mt-2 text-sm text-[var(--ui-muted)]">Informe o problema e anexe um print. Somente Guilherme poderá consultar as solicitações enviadas.</p>
+      </header>
+      <form onSubmit={submit} className="flex flex-col gap-5 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 sm:p-6">
+        <fieldset disabled={sending} className="flex min-w-0 flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="feedback-client" className="text-sm font-bold">Restaurante</label>
+            <select id="feedback-client" required value={clientId} onChange={e => { setClientId(e.target.value); setSent(false); }} className={fieldClass}>
+              <option value="">Selecione o restaurante</option>
+              {[...clients].sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(client => <option key={client.id} value={client.id}>{client.nome}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="feedback-description" className="text-sm font-bold">Descrição do problema</label>
+            <textarea id="feedback-description" required maxLength={10000} rows={5} value={description}
+              onChange={e => { setDescription(e.target.value); setSent(false); }}
+              placeholder="Conte o que você tentou fazer e qual erro apareceu." className={fieldClass + ' resize-y'} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="feedback-screenshot" className="text-sm font-bold">Print do problema</label>
+            <input ref={fileInput} id="feedback-screenshot" type="file" accept="image/png,image/jpeg,image/webp"
+              onChange={e => selectScreenshot(e.target.files?.[0])} className={fieldClass} aria-describedby="feedback-file-help" />
+            <p id="feedback-file-help" className="text-xs text-[var(--ui-muted)]">PNG, JPG ou WebP de até 1 MB.</p>
+            {reading && <p role="status" className="text-sm">Lendo print...</p>}
+            {screenshot && <div className="rounded-xl border border-[var(--ui-border)] p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={screenshot.dataUrl} alt="Prévia do print selecionado" className="mx-auto max-h-64 max-w-full rounded-lg object-contain" />
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span className="truncate text-xs">{screenshot.name}</span>
+                <button type="button" onClick={removeScreenshot} className="flex items-center gap-1 text-sm text-[var(--ui-accent)]"><X className="h-4 w-4" />Remover</button>
               </div>
-
-              <button
-                type="button"
-                onClick={clearSelectedFile}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer shrink-0"
-                title="Remover arquivo"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* 2. Campo para escrever o que quiser */}
-        <div className="flex flex-col gap-2">
-          <label
-            htmlFor="feedback-free-text"
-            className="text-xs font-bold uppercase tracking-wider text-zinc-300"
-          >
-            Escreva o que quiser
-          </label>
-          <textarea
-            id="feedback-free-text"
-            rows={6}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            placeholder="Escreva aqui seu feedback, sugestão, melhoria ou observação livre..."
-            className="w-full rounded-xl bg-[var(--ui-raised)] border border-[var(--ui-border)] p-3.5 text-sm text-foreground placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[var(--ui-accent)] resize-y leading-relaxed"
-          />
-        </div>
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={!texto.trim() && !fileDataUrl}
-            className="gradient-cta px-5 py-2.5 rounded-xl text-foreground font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
-          >
-            <Send className="w-4 h-4" />
-            <span>Enviar Feedback</span>
+            </div>}
+          </div>
+          <button type="submit" disabled={reading || sending || !clientId || !description.trim() || !screenshot || IS_DEMO}
+            className="gradient-cta flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold disabled:opacity-50">
+            {sending ? <Upload className="h-4 w-4 animate-pulse" /> : <Send className="h-4 w-4" />}
+            {sending ? 'Enviando...' : 'Enviar feedback'}
+          </button>
+        </fieldset>
+        {sent && <p role="status" className="text-sm text-emerald-400">Feedback enviado para Guilherme.</p>}
+        {IS_DEMO && <p className="text-sm text-[var(--ui-muted)]">O envio está disponível no sistema conectado à base central.</p>}
+      </form>
+      {reviewer && <section aria-label="Solicitações recebidas" className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-bold">Solicitações recebidas</h3>
+          <button type="button" disabled={loading} onClick={() => void load(page)} className="flex min-h-11 items-center gap-2 text-sm text-[var(--ui-accent)]">
+            <RefreshCw className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} />Atualizar
           </button>
         </div>
-      </form>
-
-      {/* Lista de feedbacks registrados */}
-      {hydrated && visibleItems.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 px-1">
-            Feedbacks enviados ({visibleItems.length})
-          </h3>
-
-          <div className="flex flex-col gap-3">
-            {visibleItems.map((item) => (
-              <article
-                key={item.id}
-                className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-4 flex flex-col gap-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs">
-                    <strong className="text-foreground">{item.employee_name}</strong>
-                    <span className="text-zinc-500">·</span>
-                    <span className="text-zinc-400">
-                      {new Date(item.criado_em).toLocaleString('pt-BR', {
-                        timeZone: 'America/Sao_Paulo',
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-
-                  {(canManage || item.employee_id === loggedEmployeeId) && (
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item.id)}
-                      className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                      title="Excluir feedback"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {item.texto && (
-                  <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed break-words">
-                    {item.texto}
-                  </p>
-                )}
-
-                {item.arquivo_data_url && (
-                  <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-3 flex flex-col gap-2">
-                    {item.arquivo_tipo?.startsWith('image/') && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.arquivo_data_url}
-                        alt={item.arquivo_nome || 'Anexo'}
-                        className="max-h-72 w-auto rounded-lg object-contain self-start border border-[var(--ui-border)]"
-                      />
-                    )}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-300 truncate">
-                        {item.arquivo_nome || 'Arquivo anexado'}{' '}
-                        {item.arquivo_tamanho ? `(${formatBytes(item.arquivo_tamanho)})` : ''}
-                      </span>
-                      <a
-                        href={item.arquivo_data_url}
-                        download={item.arquivo_nome || 'anexo-feedback'}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--ui-surface)] hover:bg-[var(--ui-hover)] border border-[var(--ui-border)] text-xs font-bold text-[var(--ui-accent)] flex items-center gap-1 shrink-0"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Baixar</span>
-                      </a>
-                    </div>
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
+        {loadError && <p role="alert" className="text-sm text-rose-400">{loadError}</p>}
+        {loading ? <p role="status">Carregando solicitações...</p> : !loadError && items.length === 0
+          ? <p className="text-sm text-[var(--ui-muted)]">Nenhuma solicitação recebida.</p>
+          : items.map(item => <article key={item.id} className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 sm:p-5">
+            <h4 className="font-bold">{item.client_name}</h4>
+            <p className="mt-1 text-xs text-[var(--ui-muted)]">{item.employee_name} · {new Date(item.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>
+            <p className="my-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{item.description}</p>
+            <a href={`/api/feedback/${item.id}/screenshot`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-bold text-[var(--ui-accent)]">Abrir print</a>
+          </article>)}
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <button type="button" disabled={loading || page === 0} onClick={() => void load(page - 1)} className="min-h-11 disabled:opacity-40">Anterior</button>
+          <span>Página {page + 1}</span>
+          <button type="button" disabled={loading || !hasMore} onClick={() => void load(page + 1)} className="min-h-11 disabled:opacity-40">Próxima</button>
         </div>
-      )}
+      </section>}
     </div>
   );
 }

@@ -18,8 +18,8 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     grant usage on schema storage to authenticated;grant select,insert on storage.objects to authenticated;`);
   const dir=new URL('../supabase/migrations/',import.meta.url);
   for(const file of (await readdir(dir)).filter(f=>f.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(file,dir),'utf8'));
-  const actors={owner:'00000000-0000-4000-8000-000000000001',manager:'00000000-0000-4000-8000-000000000002',film:'00000000-0000-4000-8000-000000000003',model:'00000000-0000-4000-8000-000000000004',internal:'00000000-0000-4000-8000-000000000005',model2:'00000000-0000-4000-8000-000000000006'};
-  const people={owner:'usr-felipe',manager:'usr-alexandre',film:'usr-victor',model:'usr-isa',internal:'usr-carol',model2:'usr-gi'};
+  const actors={owner:'00000000-0000-4000-8000-000000000001',manager:'00000000-0000-4000-8000-000000000002',film:'00000000-0000-4000-8000-000000000003',model:'00000000-0000-4000-8000-000000000004',internal:'00000000-0000-4000-8000-000000000005',model2:'00000000-0000-4000-8000-000000000006',reviewer:'00000000-0000-4000-8000-000000000007'};
+  const people={owner:'usr-felipe',manager:'usr-alexandre',film:'usr-victor',model:'usr-isa',internal:'usr-carol',model2:'usr-gi',reviewer:'usr-guilherme'};
   for(const [key,id] of Object.entries(actors)) {
     await db.query('insert into auth.users(id) values($1)',[id]);
     await db.query('update public.agency_members set user_id=$1 where employee_id=$2',[id,people[key]]);
@@ -52,8 +52,67 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     await assert.rejects(commit([change('events',updatedSnap.id,{...updatedSnap.data,hora_inicio:'15:00'},updatedSnap.revision)]),/permissão/);
     await as('model');
     const unscheduled=(await snapshot()).records.find(r=>r.id==='e-multi-model');
-    await assert.rejects(commit([change('events',unscheduled.id,{...unscheduled.data,briefing_edicao:'Invasao'},unscheduled.revision)]),/permissão/);
+    const edited=await commit([change('events',unscheduled.id,{...unscheduled.data,briefing_edicao:'Edicao fora da escala'},unscheduled.revision)]);
+    assert.equal(edited.records.find(r=>r.id===unscheduled.id).data.briefing_edicao,'Edicao fora da escala');
   });
+
+  await t.test('unassigned models can save editing briefings without changing hidden teams or reports',async()=>{
+    await as('model');
+    const ev=(await snapshot()).records.find(r=>r.id==='e-multi-model');
+    const redacted={...ev.data,assigned_employee_ids:[],briefing_edicao:'Edicao colaborativa',briefing_edicao_videos:[{titulo:'Video',roteiro:'Novo corte'}]};
+    delete redacted.modelo_editora_id;
+    const result=await commit([change('events',ev.id,redacted,ev.revision)]);
+    assert.equal(result.records.find(r=>r.id===ev.id).data.briefing_edicao,'Edicao colaborativa');
+    await as('owner');const raw=(await snapshot()).records.find(r=>r.id===ev.id);
+    assert.deepEqual(raw.data.assigned_employee_ids,['usr-victor','usr-ju','usr-gi']);
+    assert.equal(raw.data.modelo_editora_id,'usr-ju');
+    await as('model');const latest=(await snapshot()).records.find(r=>r.id===ev.id);
+    for(const patch of [{briefing_gravacao:'Nao permitido'},{briefing_aprovado:true},{status:'realizado'},{assigned_employee_ids:['usr-isa']},{modelo_editora_id:'usr-isa'}])
+      await assert.rejects(commit([change('events',ev.id,{...latest.data,...patch},latest.revision)]),/permissão/);
+    await assert.rejects(commit([change('events','model-created',{...latest.data})]),/permissão/);
+    await assert.rejects(commit([change('events',ev.id,null,latest.revision)]),/permissão/);
+  });
+  // Guilherme is provisioned in production outside the static official roster.
+  await db.exec('reset role');
+  await db.query("insert into public.agency_members(employee_id,user_id,role,active,employee) values($1,$2,'gerente',true,$3::jsonb)",['usr-guilherme',actors.reviewer,JSON.stringify({id:'usr-guilherme',nome:'Guilherme',funcao:'gerente',ativo:true})]);
+  const feedbackId=randomUUID();
+  const screenshot='data:image/png;base64,'+Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]).toString('base64');
+  const submitFeedback=(id=feedbackId,description='Falha ao salvar',image=screenshot)=>db.query(
+    'select public.agency_feedback_submit($1::uuid,$2,$3,$4,$5) as id',[id,'c-real',description,'print.png',image]);
+  await t.test('feedback is centrally saved once and invisible to the sender, managers and owners',async()=>{
+    await as('model2');await submitFeedback();await submitFeedback();
+    assert.deepEqual((await db.query('select * from public.agency_feedback')).rows,[]);
+    assert(!(await snapshot()).records.some(r=>r.kind==='feedback'));
+    await assert.rejects(submitFeedback(feedbackId,'Conteudo diferente'),/reutilizado/);
+    await as('manager');assert.deepEqual((await db.query('select * from public.agency_feedback')).rows,[]);
+    await as('owner');assert.deepEqual((await db.query('select * from public.agency_feedback')).rows,[]);
+    await assert.rejects(db.query("delete from public.agency_feedback"),/permission denied/);
+    await assert.rejects(db.query("update public.agency_feedback set description='alterado'"),/permission denied/);
+  });
+  await t.test('only the linked active Guilherme can read submissions and screenshots',async()=>{
+    await as('reviewer');
+    const rows=(await db.query('select * from public.agency_feedback')).rows;
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].employee_id,'usr-gi');
+    assert.equal(rows[0].employee_name,'Gi');
+    assert.equal(rows[0].screenshot_data_url,screenshot);
+    assert.equal(rows[0].client_name,'Restaurante de teste');
+    await db.exec('reset role');await db.query('update public.agency_members set active=false where employee_id=$1',['usr-guilherme']);
+    await as('reviewer');assert.deepEqual((await db.query('select * from public.agency_feedback')).rows,[]);
+    await db.exec('reset role');await db.query('update public.agency_members set active=true where employee_id=$1',['usr-guilherme']);
+  });
+  await t.test('feedback rejects anonymous, unlinked, oversized and disguised image submissions',async()=>{
+    await as('anon');await assert.rejects(submitFeedback(),/permission denied/);
+    await as('model2');
+    await assert.rejects(submitFeedback(randomUUID(),'','data:image/png;base64,aaaa'),/Preencha/);
+    await assert.rejects(submitFeedback(randomUUID(),'Teste','data:image/png;base64,'+Buffer.from('not-an-image-at-all').toString('base64')),/print valido/);
+    await assert.rejects(submitFeedback(randomUUID(),'Teste','data:image/png;base64,'+'a'.repeat(1400000)),/Print invalido/);
+    await db.exec('reset role');
+    const audits=(await db.query("select * from public.agency_audit where kind='feedback'")).rows;
+    assert.equal(audits.length,1);
+    assert.equal(audits[0].after_data.screenshot_data_url,undefined);
+  });
+
   await t.test('database rejects overlapping employee assignments',async()=>{await as('owner');await assert.rejects(commit([change('events','overlap',{...event.data,hora_inicio:'11:00',hora_fim:'13:00'})]),/Conflito/);});
   await t.test('stale version cannot overwrite another person',async()=>{await as('owner');await assert.rejects(commit([change('clients','c-real',{...client.data,nome:'Sobrescrito'},0)]),/outra pessoa/);});
   await t.test('whole batch rolls back if a later mutation fails',async()=>{await as('owner');await assert.rejects(commit([change('clients','rollback',{nome:'Temporário'}),change('events','invalid',{...event.data,client_id:'missing',assigned_employee_ids:[]})]));assert(!(await snapshot()).records.some(r=>r.id==='rollback'));});

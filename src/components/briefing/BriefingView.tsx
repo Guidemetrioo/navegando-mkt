@@ -424,18 +424,19 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
   const isAssignedToActiveEvent =
     !isModelMember ||
+    briefingMode === 'edicao' ||
     !activeEvent ||
     isEventAssignedToMember(activeEvent as unknown as Record<string, unknown>, loggedEmployeeId);
   const isReadOnly = isBaseReadOnly || !isAssignedToActiveEvent;
 
   const editableRecordingEvents = useMemo(
     () =>
-      isModelMember
+      isModelMember && briefingMode !== 'edicao'
         ? recordingEvents.filter((ev) =>
             isEventAssignedToMember(ev as unknown as Record<string, unknown>, loggedEmployeeId)
           )
         : recordingEvents,
-    [isModelMember, recordingEvents, loggedEmployeeId]
+    [isModelMember, briefingMode, recordingEvents, loggedEmployeeId]
   );
 
   useEffect(() => {
@@ -1078,7 +1079,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                 : 'Modo Visualização no Briefing do Vídeo (Modelo):'}
             </span>{' '}
             {!isAssignedToActiveEvent
-              ? 'Apenas modelos escaladas na gravação podem editar o Briefing de Edição deste restaurante.'
+              ? 'Todas as modelos podem editar o Briefing de Edição de qualquer restaurante, mesmo sem estarem escaladas.'
               : 'O Briefing dos Vídeos pode ser alterado por toda a equipe, exceto pelas modelos. Você pode visualizar tudo aqui e editar normalmente na aba Briefing de Edição.'}
           </div>
         </div>
@@ -2065,7 +2066,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
               Modelo Responsável pela Edição dos Vídeos de {displayClient}
             </h3>
             <p className="text-xs text-zinc-300">
-              Todas as modelos escaladas nesta gravação têm permissão total para editar e salvar o briefing de edição.
+              Todas as modelos podem editar e salvar este briefing de edição, independentemente da escala.
             </p>
           </div>
 

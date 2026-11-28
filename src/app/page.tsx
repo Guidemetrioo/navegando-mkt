@@ -159,6 +159,7 @@ function AgendaMainContent() {
               {currentView === 'relatorios' && 'Relatórios de Produção'}
               {currentView === 'briefing' && 'Briefing'}
               {currentView === 'reembolsos' && 'Reembolsos'}
+              {currentView === 'feedback' && 'Feedback'}
               {currentView === 'clientes' && 'Restaurantes'}
               {currentView === 'financeiro' && 'Controle Financeiro'}
               {currentView === 'whatsapp' && 'Automação WhatsApp D-1'}

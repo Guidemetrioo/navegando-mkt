@@ -1817,9 +1817,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           const existing = eventData.id ? events.find((e) => e.id === eventData.id) : undefined;
           const canEditBriefing = Boolean(
             existing &&
-              canUserAccessView(memberRole, 'briefing') &&
-              (!isModelMember ||
-                isEventAssignedToMember(existing as unknown as Record<string, unknown>, loggedEmployeeId))
+              canUserAccessView(memberRole, 'briefing')
           );
           if (!canEditBriefing || !existing) {
             return guarded(false, saveEvent)(eventData, allowConflictOverride);
@@ -1831,7 +1829,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
             briefing_videos: isModelMember ? existing.briefing_videos : eventData.briefing_videos,
             briefing_edicao: eventData.briefing_edicao,
             briefing_edicao_videos: eventData.briefing_edicao_videos,
-            modelo_editora_id: eventData.modelo_editora_id ?? existing.modelo_editora_id,
+            modelo_editora_id: isModelMember ? existing.modelo_editora_id : eventData.modelo_editora_id ?? existing.modelo_editora_id,
           };
           return guarded(true, saveEvent)(safePatch, true);
         },
