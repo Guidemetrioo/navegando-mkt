@@ -179,7 +179,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
   const orderedGroups: { groupTitle: string; ids: AgendaView[] }[] = [
     { groupTitle: 'Visão geral', ids: ['home', 'dashboard'] },
     { groupTitle: 'Produção', ids: ['mes', 'escala', 'minha-agenda', 'ponto', 'banco-horas', 'relatorios', 'briefing'] },
-    { groupTitle: 'Gestão', ids: ['reembolsos', 'financeiro', 'clientes', 'whatsapp'] },
+    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'financeiro', 'clientes', 'whatsapp'] },
     { groupTitle: 'Sistema', ids: ['backups'] },
   ];
   const controlGroups: NavGroup[] = orderedGroups.map(group => ({
