@@ -14,6 +14,7 @@ import {
 export function FinancialControlView() {
   const {
     canManage,
+    isViewerOnly,
     transacoes,
     salarios,
     allDespesasGravacao,
@@ -201,8 +202,8 @@ export function FinancialControlView() {
     });
   }, [visibleTransacoes, searchTransacao, transacaoFilter]);
 
-  // Proteção: Apenas Gestores (Donos & Gerentes)
-  if (!canManage) {
+  // Proteção: Apenas Gestores (Donos & Gerentes) ou Visualizador Geral
+  if (!canManage && !isViewerOnly) {
     return (
       <div className="py-16 text-center rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-8 flex flex-col items-center gap-4 max-w-xl mx-auto my-12 animate-in fade-in">
 

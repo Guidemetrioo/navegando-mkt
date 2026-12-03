@@ -135,6 +135,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     toast,
     loggedEmployeeId,
     canManage,
+    isViewerOnly,
   } = useAgenda();
 
   // Regras de permissão:
@@ -163,7 +164,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     if (initialMode) setBriefingMode(initialMode);
   }
 
-  const isBaseReadOnly = briefingMode === 'video' ? isModelMember : false;
+  const isBaseReadOnly = isViewerOnly || (briefingMode === 'video' ? isModelMember : false);
   const canApproveBriefing = useMemo(
     () => isVictorCordoba(currentMember, loggedEmployeeId),
     [currentMember, loggedEmployeeId]

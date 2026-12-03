@@ -286,8 +286,8 @@ export function verifyCredentials(loginInput: string,passwordInput: string): {va
  * - Modelos: Apenas Agenda (e seu próprio ponto)
  * - Internos: Meu Painel, Ponto CLT e Agenda
  */
-export function canUserAccessView(funcao: TeamRole | undefined, viewId: string): boolean {
-  return mayAccess(funcao,viewId);
+export function canUserAccessView(funcao: TeamRole | undefined, viewId: string, employeeId?: string | null): boolean {
+  return mayAccess(funcao, viewId, employeeId);
 }
 
 /**

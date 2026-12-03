@@ -18,6 +18,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
     isDataSaved,
     userRole,
     canManage,
+    isViewerOnly,
     setCurrentView,
     employees,
     loggedEmployeeId,
@@ -140,7 +141,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
         },
       ],
     },
-    ...(canManage
+    ...(canManage || isViewerOnly
       ? [
           {
             groupTitle: 'Gestão Executiva',
@@ -299,7 +300,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
       <nav aria-label="Navegação principal" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 space-y-1.5 custom-scrollbar">
         {controlGroups.map((group) => {
           const accessibleItems = group.items.filter((item) =>
-            canUserAccessView(currentMember?.funcao, item.id)
+            canUserAccessView(currentMember?.funcao, item.id, loggedEmployeeId)
           );
           if (accessibleItems.length === 0) return null;
 

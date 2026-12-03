@@ -24,9 +24,9 @@ import { Plus, Save, Trash2 } from 'lucide-react';
  * - Briefing de Edição: único briefing editável diretamente na Agenda.
  */
 export function EventBriefingReadOnly({ event }: { event: EventItem }) {
-  const { clients, loggedEmployeeId, saveEvent, toast } = useAgenda();
+  const { clients, loggedEmployeeId, isViewerOnly, saveEvent, toast } = useAgenda();
   const clientObj = event.client || clients.find((c) => c.id === event.client_id);
-  const canEditEdicao = Boolean(loggedEmployeeId);
+  const canEditEdicao = Boolean(loggedEmployeeId) && !isViewerOnly;
 
   const [viewerOpen, setViewerOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);

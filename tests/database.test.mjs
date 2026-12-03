@@ -18,8 +18,8 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     grant usage on schema storage to authenticated;grant select,insert on storage.objects to authenticated;`);
   const dir=new URL('../supabase/migrations/',import.meta.url);
   for(const file of (await readdir(dir)).filter(f=>f.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(file,dir),'utf8'));
-  const actors={owner:'00000000-0000-4000-8000-000000000001',manager:'00000000-0000-4000-8000-000000000002',film:'00000000-0000-4000-8000-000000000003',model:'00000000-0000-4000-8000-000000000004',internal:'00000000-0000-4000-8000-000000000005',model2:'00000000-0000-4000-8000-000000000006',reviewer:'00000000-0000-4000-8000-000000000007'};
-  const people={owner:'usr-felipe',manager:'usr-alexandre',film:'usr-victor',model:'usr-isa',internal:'usr-carol',model2:'usr-gi',reviewer:'usr-guilherme'};
+  const actors={owner:'00000000-0000-4000-8000-000000000001',manager:'00000000-0000-4000-8000-000000000002',film:'00000000-0000-4000-8000-000000000003',model:'00000000-0000-4000-8000-000000000004',internal:'00000000-0000-4000-8000-000000000005',model2:'00000000-0000-4000-8000-000000000006',reviewer:'00000000-0000-4000-8000-000000000007',viewer:'00000000-0000-4000-8000-000000000008'};
+  const people={owner:'usr-felipe',manager:'usr-alexandre',film:'usr-victor',model:'usr-isa',internal:'usr-carol',model2:'usr-gi',reviewer:'usr-guilherme',viewer:'usr-lucas'};
   for(const [key,id] of Object.entries(actors)) {
     await db.query('insert into auth.users(id) values($1)',[id]);
     await db.query('update public.agency_members set user_id=$1 where employee_id=$2',[id,people[key]]);
@@ -71,6 +71,21 @@ test('database migrations, authorization and atomic commits',async(t)=>{
       await assert.rejects(commit([change('events',ev.id,{...latest.data,...patch},latest.revision)]),/permissão/);
     await assert.rejects(commit([change('events','model-created',{...latest.data})]),/permissão/);
     await assert.rejects(commit([change('events',ev.id,null,latest.revision)]),/permissão/);
+  });
+
+  await t.test('internal editing/social members edit both briefings without changing schedules, and usr-lucas is full read-only',async()=>{
+    await as('internal');
+    const ev=(await snapshot()).records.find(r=>r.id==='e-multi-model');
+    const saved=await commit([change('events',ev.id,{...ev.data,briefing_gravacao:'Roteiro social',briefing_edicao:'Edicao social'},ev.revision)]);
+    const after=saved.records.find(r=>r.id==='e-multi-model');
+    assert.equal(after.data.briefing_gravacao,'Roteiro social');
+    assert.equal(after.data.briefing_edicao,'Edicao social');
+    await assert.rejects(commit([change('events',after.id,{...after.data,hora_inicio:'16:00'},after.revision)]),/permissão/);
+    await as('viewer');
+    const vSnap=await snapshot();
+    assert.equal(vSnap.records.find(r=>r.id==='c-real').data.valor_mensalidade,4500);
+    const vEv=vSnap.records.find(r=>r.id==='e-multi-model');
+    await assert.rejects(commit([change('events',vEv.id,{...vEv.data,briefing_edicao:'Bloqueado'},vEv.revision)]),/visualização/);
   });
   // Guilherme is provisioned in production outside the static official roster.
   await db.exec('reset role');

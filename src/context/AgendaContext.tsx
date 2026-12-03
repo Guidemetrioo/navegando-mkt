@@ -37,7 +37,7 @@ import { FEEDBACK_REVIEWER_ID } from '@/lib/feedback';
 import { buildDefaultSalario } from '@/lib/financial-insights';
 import { enumerateIsoDates } from '@/lib/date-utils';
 import { useCentralWorkspace, SyncStatus } from '@/hooks/useCentralWorkspace';
-import { isManager, isSelfOnlyRole, isEventAssignedToMember, Workspace, Member } from '@/lib/workspace';
+import { isManager, isSelfOnlyRole, isReadOnlyViewer, isEventAssignedToMember, Workspace, Member } from '@/lib/workspace';
 import { formatDateIso, parseDateIso, todayInSaoPaulo } from '@/lib/date-utils';
 import {
   STORAGE_KEYS,
@@ -184,6 +184,7 @@ interface AgendaContextType {
   setTheme: (t: 'dark' | 'light') => void;
   toggleTheme: () => void;
   toast: (message: string, type?: ToastType) => void;
+  isViewerOnly: boolean;
 
   // Autenticação & Ponto Obrigatório no Login
   isAuthenticated: boolean;
@@ -342,7 +343,8 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const cloud=useCentralWorkspace(localWorkspace,applyCloud);
   const memberRole=IS_DEMO ? employees.find(e=>e.id===loggedEmployeeId)?.funcao : cloudMemberRole;
-  const canManage=isManager(memberRole);
+  const isViewerOnly=isReadOnlyViewer(loggedEmployeeId);
+  const canManage=isManager(memberRole) && !isViewerOnly;
   const restrictToSelf=isSelfOnlyRole(memberRole);
   const isModelMember=memberRole === 'modelo' || memberRole === 'criadora';
   const userRole:UserRole=canManage ? 'admin' : 'funcionario';
@@ -1718,7 +1720,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   }, [deliverables, clients, events, employees]);
 
   const guarded = <A extends unknown[], R,>(condition: boolean, fn: (...args: A) => R) => (...args: A): R => {
-    if (!allowed(condition)) throw new Error('Operação não permitida para este perfil ou estado de sincronização.');
+    if (!allowed(condition && !isViewerOnly)) throw new Error('Operação não permitida para este perfil ou estado de sincronização.');
     return fn(...args);
   };
   return (
@@ -1734,9 +1736,9 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         setAgendaSearch,
         // Central de Arquivos & Entregáveis (DAM)
         deliverables: enrichedDeliverables,
-        addDeliverable: guarded(canUserAccessView(memberRole, 'arquivos'), addDeliverable),
-        updateDeliverable: guarded(canUserAccessView(memberRole, 'arquivos'), updateDeliverable),
-        updateDeliverableStatus: (id, status, obs) => guarded(canUserAccessView(memberRole, 'arquivos') && (canManage || !['aprovado', 'publicado', 'ajustes_solicitados'].includes(status)), updateDeliverableStatus)(id, status, obs),
+        addDeliverable: guarded(canUserAccessView(memberRole, 'arquivos', loggedEmployeeId), addDeliverable),
+        updateDeliverable: guarded(canUserAccessView(memberRole, 'arquivos', loggedEmployeeId), updateDeliverable),
+        updateDeliverableStatus: (id, status, obs) => guarded(canUserAccessView(memberRole, 'arquivos', loggedEmployeeId) && (canManage || !['aprovado', 'publicado', 'ajustes_solicitados'].includes(status)), updateDeliverableStatus)(id, status, obs),
         deleteDeliverable: guarded(canManage, deleteDeliverable),
         isDeliverableModalOpen,
         deliverableModalClientId,
@@ -1767,7 +1769,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         reels: enrichedReels,
         mentions: enrichedMentions,
         socialAccounts,
-        pontos: canManage ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId),
+        pontos: canManage || isViewerOnly ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId),
         addPonto: (entry) => guarded(entry.employee_id === loggedEmployeeId, addPonto)(entry),
         atestados: canManage ? atestados : atestados.filter((a) => a.employee_id === loggedEmployeeId),
         addAtestado: guarded(IS_DEMO, addAtestado),
@@ -1812,13 +1814,16 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         openDayDetailModal,
         closeDayDetailModal,
         saveEvent: (eventData, allowConflictOverride) => {
+          if (isViewerOnly) {
+            return guarded(false, saveEvent)(eventData, allowConflictOverride);
+          }
           if (canManage) {
             return guarded(true, saveEvent)(eventData, allowConflictOverride);
           }
           const existing = eventData.id ? events.find((e) => e.id === eventData.id) : undefined;
           const canEditBriefing = Boolean(
             existing &&
-              canUserAccessView(memberRole, 'briefing')
+              canUserAccessView(memberRole, 'briefing', loggedEmployeeId)
           );
           if (!canEditBriefing || !existing) {
             return guarded(false, saveEvent)(eventData, allowConflictOverride);
@@ -1838,7 +1843,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         saveEventReport: (id, report) => guarded(canManage || memberRole === 'filmmaker' && Boolean(events.find(e => e.id === id)?.assigned_employee_ids?.includes(loggedEmployeeId)), saveEventReport)(id, report),
         autoGenerateMonthlyRoster: guarded(canManage, autoGenerateMonthlyRoster),
         updateEventTeamAssignment: guarded(canManage, updateEventTeamAssignment),
-        bancoHorasLancamentos: canManage ? bancoHorasLancamentos : bancoHorasLancamentos.filter(b => b.employee_id === loggedEmployeeId),
+        bancoHorasLancamentos: canManage || isViewerOnly ? bancoHorasLancamentos : bancoHorasLancamentos.filter(b => b.employee_id === loggedEmployeeId),
         addBancoHorasLancamento: guarded(canManage, addBancoHorasLancamento),
         deleteBancoHorasLancamento: guarded(canManage, deleteBancoHorasLancamento),
         userRole,
@@ -1858,10 +1863,11 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         loginDirect,
         logout,
         canManage,
+        isViewerOnly,
         // Gestão Financeira
         transacoes,
         salarios,
-        allDespesasGravacao: canManage ? allDespesasGravacao : allDespesasGravacao.filter(d => d.employee_id === loggedEmployeeId),
+        allDespesasGravacao: canManage || isViewerOnly ? allDespesasGravacao : allDespesasGravacao.filter(d => d.employee_id === loggedEmployeeId),
         addTransacao: guarded(canManage, addTransacao),
         updateTransacaoStatus: guarded(canManage, updateTransacaoStatus),
         deleteTransacao: guarded(canManage, deleteTransacao),
