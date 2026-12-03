@@ -569,7 +569,7 @@ export function RosterView() {
                                       border: `1px solid hsla(${fm.cor}, 75%, 50%, 0.35)`,
                                     }}
                                   >
-                                    🎥 {fm.nome}
+                                    {fm.nome}
                                   </span>
                                 ) : (
                                   <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
@@ -585,7 +585,7 @@ export function RosterView() {
                                       border: `1px solid hsla(${mod.cor}, 75%, 50%, 0.35)`,
                                     }}
                                   >
-                                    ✨ {mod.nome}
+                                    {mod.nome}
                                   </span>
                                 ) : (
                                   <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
@@ -679,7 +679,7 @@ export function RosterView() {
                                       <option value="">— Filmmaker —</option>
                                       {filmmakers.map((fm) => (
                                         <option key={fm.id} value={fm.id}>
-                                          🎥 {fm.nome}
+                                          {fm.nome}
                                         </option>
                                       ))}
                                     </select>
@@ -695,7 +695,7 @@ export function RosterView() {
                                       <option value="">— Modelo —</option>
                                       {modelos.map((mod) => (
                                         <option key={mod.id} value={mod.id}>
-                                          ✨ {mod.nome}
+                                          {mod.nome}
                                         </option>
                                       ))}
                                     </select>

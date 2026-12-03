@@ -3,7 +3,7 @@ import { todayInSaoPaulo } from '@/lib/date-utils';
 
 import React, { useState } from 'react';
 import { useAgenda, AgendaView } from '@/context/AgendaContext';
-import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Sparkles, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Smartphone, Clock, LogOut, MessageSquarePlus } from 'lucide-react';
+import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Sparkles, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Clock, LogOut, MessageSquarePlus } from 'lucide-react';
 import { canUserAccessView } from '@/lib/auth-users';
 import { NavegandoLogo } from '../brand/NavegandoLogo';
 
@@ -151,13 +151,6 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
                 icon: DollarSign,
                 badgeColor: 'bg-amber-500/20 text-amber-400',
               },
-              {
-                id: 'whatsapp' as AgendaView,
-                label: 'WhatsApp & Bot',
-                icon: Smartphone,
-                badge: 'Automação',
-                badgeColor: 'bg-emerald-500/20 text-emerald-400',
-              },
             ],
           },
         ]
@@ -179,7 +172,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
   const orderedGroups: { groupTitle: string; ids: AgendaView[] }[] = [
     { groupTitle: 'Visão geral', ids: ['home', 'dashboard'] },
     { groupTitle: 'Produção', ids: ['mes', 'escala', 'minha-agenda', 'ponto', 'banco-horas', 'relatorios', 'briefing'] },
-    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'financeiro', 'clientes', 'whatsapp'] },
+    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'financeiro', 'clientes'] },
     { groupTitle: 'Sistema', ids: ['backups'] },
   ];
   const controlGroups: NavGroup[] = orderedGroups.map(group => ({

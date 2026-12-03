@@ -33,6 +33,7 @@ import { INITIAL_WHATSAPP_CONFIG } from '@/lib/supabase/mock-whatsapp-data';
 import { findEventConflicts } from '@/lib/conflicts';
 import { createClient } from '@/lib/supabase/client';
 import { IS_DEMO } from '@/lib/app-mode';
+import { FEEDBACK_REVIEWER_ID } from '@/lib/feedback';
 import { buildDefaultSalario } from '@/lib/financial-insights';
 import { enumerateIsoDates } from '@/lib/date-utils';
 import { useCentralWorkspace, SyncStatus } from '@/hooks/useCentralWorkspace';
@@ -331,7 +332,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const [localHydrated, setLocalHydrated] = useState(false);
   const localWorkspace = useMemo<Workspace>(() => ({ employees, clients, events, pontos, deliverables, reels, mentions, despesas: extraDespesas, transacoes, salarios: salarios.map(s => ({ ...s, id: s.employee_id })), banco_horas: bancoHorasLancamentos }), [employees, clients, events, pontos, deliverables, reels, mentions, extraDespesas, transacoes, salarios, bancoHorasLancamentos]);
   const applyCloud = useCallback((data: Workspace, member: Member | null) => {
-    setEmployees(data.employees);
+    setEmployees(data.employees.filter((e) => e.id !== FEEDBACK_REVIEWER_ID));
     setClients(data.clients); setEvents(data.events); setPontos(data.pontos);
     setDeliverables(data.deliverables); setReels(data.reels); setMentions(data.mentions);
     setExtraDespesas(data.despesas); setTransacoes(data.transacoes); setSalarios(data.salarios);

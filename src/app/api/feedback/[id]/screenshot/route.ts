@@ -5,7 +5,7 @@ import { ApiError, apiFailure, privateHeaders, requireMember } from '@/lib/serve
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, snapshot } = await requireMember();
-    if (!canReadFeedback(snapshot.member)) throw new ApiError(403, 'Acesso restrito a Guilherme.');
+    if (!canReadFeedback(snapshot.member)) throw new ApiError(403, 'Acesso restrito ao desenvolvedor.');
     const { id } = await params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(400, 'Identificador inválido.');
     const { data, error } = await supabase.from('agency_feedback').select('screenshot_data_url').eq('id', id).maybeSingle();

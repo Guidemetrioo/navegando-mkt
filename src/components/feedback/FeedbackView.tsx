@@ -100,7 +100,7 @@ export function FeedbackView() {
       removeScreenshot();
       operation.current = null;
       setSent(true);
-      toast('Feedback recebido. Guilherme poderá consultar a solicitação.', 'success');
+      toast('Feedback recebido. O desenvolvedor poderá consultar a solicitação.', 'success');
       if (reviewer) void load(0);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Não foi possível enviar. Seu formulário foi preservado.', 'error');
@@ -112,7 +112,7 @@ export function FeedbackView() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-12">
       <header>
         <h2 className="text-xl font-extrabold sm:text-2xl">Feedback do sistema</h2>
-        <p className="mt-2 text-sm text-[var(--ui-muted)]">Informe o problema e anexe um print. Somente Guilherme poderá consultar as solicitações enviadas.</p>
+        <p className="mt-2 text-sm text-[var(--ui-muted)]">Informe o problema e anexe um print. Somente o desenvolvedor poderá consultar as solicitações enviadas.</p>
       </header>
       <form onSubmit={submit} className="flex flex-col gap-5 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 sm:p-6">
         <fieldset disabled={sending} className="flex min-w-0 flex-col gap-5">
@@ -150,7 +150,7 @@ export function FeedbackView() {
             {sending ? 'Enviando...' : 'Enviar feedback'}
           </button>
         </fieldset>
-        {sent && <p role="status" className="text-sm text-emerald-400">Feedback enviado para Guilherme.</p>}
+        {sent && <p role="status" className="text-sm text-emerald-400">Feedback enviado para o suporte técnico.</p>}
         {IS_DEMO && <p className="text-sm text-[var(--ui-muted)]">O envio está disponível no sistema conectado à base central.</p>}
       </form>
       {reviewer && <section aria-label="Solicitações recebidas" className="flex flex-col gap-4">

@@ -58,7 +58,7 @@ export function FinancialControlView() {
   // Cálculos Financeiros
   const totalReceitas = useMemo(() => {
     return visibleTransacoes
-      .filter((t) => t.tipo === 'receita')
+      .filter((t) => t.tipo === 'receita' && t.status !== 'cancelado')
       .reduce((acc, t) => acc + t.valor, 0);
   }, [visibleTransacoes]);
 
@@ -70,13 +70,29 @@ export function FinancialControlView() {
 
   const totalDespesasFixasVariaveis = useMemo(() => {
     return visibleTransacoes
-      .filter((t) => t.tipo === 'despesa')
+      .filter((t) => t.tipo === 'despesa' && t.status !== 'cancelado')
       .reduce((acc, t) => acc + t.valor, 0);
   }, [visibleTransacoes]);
 
+  const linkedDespesaIds = useMemo(() => {
+    return new Set(
+      visibleTransacoes
+        .filter((t) => t.status !== 'cancelado' && Boolean(t.despesa_gravacao_id))
+        .map((t) => t.despesa_gravacao_id as string)
+    );
+  }, [visibleTransacoes]);
+
   const totalReembolsosGeral = useMemo(() => {
-    return visibleDespesas.reduce((acc, d) => acc + d.valor, 0);
+    return visibleDespesas
+      .filter((d) => d.status !== 'recusado')
+      .reduce((acc, d) => acc + d.valor, 0);
   }, [visibleDespesas]);
+
+  const totalReembolsosNaoLancados = useMemo(() => {
+    return visibleDespesas
+      .filter((d) => d.status !== 'recusado' && !linkedDespesaIds.has(d.id))
+      .reduce((acc, d) => acc + d.valor, 0);
+  }, [visibleDespesas, linkedDespesaIds]);
 
   const totalSalariosMensais = useMemo(() => {
     return displayedSalarios.reduce((acc, s) => acc + s.valor_base, 0);
@@ -107,8 +123,8 @@ export function FinancialControlView() {
     };
   }, [displayedSalarios, employees]);
 
-  // Total Geral de Despesas Operacionais (Transações + Salários + Reembolsos)
-  const totalDespesasGeral = totalDespesasFixasVariaveis + totalSalariosMensais + totalReembolsosGeral;
+  // Total Geral de Despesas Operacionais (Transações + Salários + Reembolsos sem duplicar vinculados)
+  const totalDespesasGeral = totalDespesasFixasVariaveis + totalSalariosMensais + totalReembolsosNaoLancados;
 
   // Lucro Operacional Líquido
   const lucroLiquido = totalReceitas - totalDespesasGeral;
@@ -127,7 +143,7 @@ export function FinancialControlView() {
   const despesasPorCategoria = useMemo(() => {
     const map: Record<string, number> = {
       'Folha Salarial Equipe (Internos, Modelos & Filmmakers)': totalSalariosMensais,
-      'Reembolsos de Campo (Uber, Alimentação, Insumos)': totalReembolsosGeral,
+      'Reembolsos de Campo (Uber, Alimentação, Insumos)': totalReembolsosNaoLancados,
       'Sede, Estúdio & Infraestrutura': 0,
       'Softwares, Adobe, IA & Servidores': 0,
       'Impostos (Simples Nacional) & Contabilidade': 0,
@@ -135,7 +151,7 @@ export function FinancialControlView() {
     };
 
     visibleTransacoes
-      .filter((t) => t.tipo === 'despesa')
+      .filter((t) => t.tipo === 'despesa' && t.status !== 'cancelado')
       .forEach((t) => {
         const desc = t.descricao.toLowerCase();
         if (t.categoria === 'custo_gravacao') map['Reembolsos de Campo (Uber, Alimentação, Insumos)'] += t.valor;
@@ -151,7 +167,7 @@ export function FinancialControlView() {
       valor,
       porcentagem: totalDespesasGeral > 0 ? (valor / totalDespesasGeral) * 100 : 0,
     }));
-  }, [visibleTransacoes, totalSalariosMensais, totalReembolsosGeral, totalDespesasGeral]);
+  }, [visibleTransacoes, totalSalariosMensais, totalReembolsosNaoLancados, totalDespesasGeral]);
 
   // Ranking de Custos de Gravação por Restaurante
   const custosPorRestaurante = useMemo(() => {

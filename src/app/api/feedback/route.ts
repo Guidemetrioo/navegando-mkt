@@ -5,7 +5,7 @@ import { ApiError, apiFailure, checkOrigin, privateHeaders, readJson, requireMem
 export async function GET(request: Request) {
   try {
     const { supabase, snapshot } = await requireMember();
-    if (!canReadFeedback(snapshot.member)) throw new ApiError(403, 'Somente Guilherme pode consultar as solicitações.');
+    if (!canReadFeedback(snapshot.member)) throw new ApiError(403, 'Somente o desenvolvedor pode consultar as solicitações.');
     const page = Number(new URL(request.url).searchParams.get('page') || '0');
     if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new ApiError(400, 'Página inválida.');
     const start = page * FEEDBACK_PAGE_SIZE;

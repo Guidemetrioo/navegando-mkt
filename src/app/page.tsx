@@ -114,7 +114,7 @@ function AgendaMainContent() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileNavOpen]);
 
-  const currentMember = employees.find((e) => e.id === loggedEmployeeId) || employees[0];
+  const currentMember = employees.find((e) => e.id === loggedEmployeeId) || (IS_DEMO ? employees[0] : null);
 
   // Se não estiver autenticado, exige o Ponto Eletrônico de Entrada com Foto e GPS
   if (!isAuthenticated) {
