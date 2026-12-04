@@ -3,9 +3,9 @@ import { todayInSaoPaulo } from './date-utils';
 
 export const PONTO_LABELS: Record<PontoTipo, string> = {
   entrada: 'Entrada',
-  almoco: 'Saída para almoço',
-  retorno_almoco: 'Volta do almoço',
-  saida: 'Saída do expediente',
+  almoco: 'Início do almoço',
+  retorno_almoco: 'Término do almoço',
+  saida: 'Saída',
 };
 export const INTERNAL_PONTO_SEQUENCE: PontoTipo[] = ['entrada', 'almoco', 'retorno_almoco', 'saida'];
 

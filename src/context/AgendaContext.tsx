@@ -333,7 +333,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const [localHydrated, setLocalHydrated] = useState(false);
   const localWorkspace = useMemo<Workspace>(() => ({ employees, clients, events, pontos, deliverables, reels, mentions, despesas: extraDespesas, transacoes, salarios: salarios.map(s => ({ ...s, id: s.employee_id })), banco_horas: bancoHorasLancamentos }), [employees, clients, events, pontos, deliverables, reels, mentions, extraDespesas, transacoes, salarios, bancoHorasLancamentos]);
   const applyCloud = useCallback((data: Workspace, member: Member | null) => {
-    setEmployees(data.employees.filter((e) => e.id !== FEEDBACK_REVIEWER_ID));
+    setEmployees(data.employees.filter((e) => e.id !== FEEDBACK_REVIEWER_ID || e.id === member?.employee_id));
     setClients(data.clients); setEvents(data.events); setPontos(data.pontos);
     setDeliverables(data.deliverables); setReels(data.reels); setMentions(data.mentions);
     setExtraDespesas(data.despesas); setTransacoes(data.transacoes); setSalarios(data.salarios);
@@ -1787,9 +1787,9 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         addMention: guarded(canManage, addMention),
         deleteMention: guarded(canManage, deleteMention),
         currentDate,
-        currentView: canUserAccessView(memberRole, currentView) ? currentView : 'home',
+        currentView: canUserAccessView(memberRole, currentView, loggedEmployeeId) ? currentView : 'home',
         setCurrentView: (view) => {
-          if (!canUserAccessView(memberRole, view)) {
+          if (!canUserAccessView(memberRole, view, loggedEmployeeId)) {
             toast('Módulo não permitido para seu perfil.', 'error');
             return;
           }
@@ -1797,7 +1797,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         },
         canGoBackView: viewHistory.length > 1,
         goBackView: () => setViewHistory(history => {
-          const previous = history.slice(0, -1).filter(view => canUserAccessView(memberRole, view));
+          const previous = history.slice(0, -1).filter(view => canUserAccessView(memberRole, view, loggedEmployeeId));
           return previous.length ? previous : ['home'];
         }),
         navigate,

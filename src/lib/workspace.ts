@@ -25,6 +25,8 @@ export const isManager = (role: TeamRole | undefined) => role === 'dono' || role
 export const isSelfOnlyRole = (role: TeamRole | undefined) =>
   role === 'filmmaker' || role === 'modelo' || role === 'criadora';
 
+export const SCHEDULE_VIEWER_IDS = new Set(['usr-carol', 'usr-lucas', 'usr-guilherme-guimaraes', 'usr-matheus-malheiro']);
+
 export const FULL_VIEWER_IDS = new Set(['usr-lucas']);
 export const isReadOnlyViewer = (employeeId?: string | null) =>
   Boolean(employeeId && FULL_VIEWER_IDS.has(employeeId));
@@ -88,6 +90,7 @@ const modules: Record<TeamRole, readonly string[]> = {
 };
 export function mayAccess(role: TeamRole | undefined, view: string, employeeId?: string | null): boolean {
   if (isReadOnlyViewer(employeeId)) return modules.gerente.includes(view);
+  if (role === 'interno' && view === 'escala' && employeeId && SCHEDULE_VIEWER_IDS.has(employeeId)) return true;
   return role !== undefined && (modules[role]?.includes(view) ?? false);
 }
 

@@ -7,7 +7,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
 import { PontoTipo, PontoStatus, PontoRegistro } from '@/types/database';
 import { EmployeeBadge } from '../agenda/EmployeeBadge';
-import { USERS_DATABASE } from '@/lib/auth-users';
 import {
   calculateDistanceMeters,
   formatDistance,
@@ -29,7 +28,6 @@ export function PontoModal() {
     clients,
     events,
     loggedEmployeeId,
-    setLoggedEmployeeId,
   } = useAgenda();
 
   // Estados do formulário
@@ -90,6 +88,7 @@ export function PontoModal() {
   const suggestedTipo = nextPonto(currentMember, pontos, new Date(), clientId || null);
   const tipo = manualTipo || suggestedTipo || 'saida';
   const dayCompleted = !manualTipo && suggestedTipo === null;
+  const readyToRegister = latitude !== null && longitude !== null && Boolean(accuracy) && permissionState === 'granted' && !isLocating && (IS_DEMO || syncStatus === 'saved');
 
   // Iniciar webcam com suporte a Frontal/Traseira
   const startCamera = useCallback(async (facing: 'user' | 'environment' = cameraFacing) => {
@@ -172,19 +171,6 @@ export function PontoModal() {
     setPhotoDataUrl(captured);
     stopCamera();
     return captured;
-  };
-
-  const handleUseOfficialCoords = () => {
-    const coords =
-      (selectedClient?.latitude && selectedClient?.longitude
-        ? { lat: selectedClient.latitude, lng: selectedClient.longitude }
-        : DEFAULT_CLIENT_COORDINATES[selectedClient?.id || 'cli-sede']) || { lat: -23.5615, lng: -46.6560 };
-    setLatitude(coords.lat);
-    setLongitude(coords.lng);
-    setAccuracy(5);
-    setPermissionState('granted');
-    setGeoError(null);
-    setRealAddress('');
   };
 
   // Obter geolocalização real do navegador solicitando permissão ao dispositivo
@@ -306,7 +292,7 @@ export function PontoModal() {
 
   // Calcular distância até o restaurante
   let distanceMeters: number | null = null;
-  let statusLocalizacao: PontoStatus = 'no_local';
+  let statusLocalizacao: PontoStatus = 'manual';
 
   if (latitude !== null && longitude !== null && selectedClient) {
     const clientCoords =
@@ -332,7 +318,6 @@ export function PontoModal() {
     if (submittedRef.current) return;
     if (dayCompleted) { alert('Os registros de hoje já foram concluídos.'); return; }
     if (!IS_DEMO && syncStatus !== 'saved') { alert('Aguarde a sincronização da base antes de registrar.'); return; }
-    if (!internalEmployee && !clientId) { alert('Selecione o restaurante antes de registrar.'); return; }
 
     if (!capturedPhoto) {
       alert('Tire uma foto com a câmera para registrar o ponto.');
@@ -395,7 +380,8 @@ export function PontoModal() {
   const captureAndRegister = () => {
     if (submittedRef.current) return;
     const captured = capturePhoto();
-    if (captured) registerPonto(captured);
+    // Preserve the photo while GPS or synchronization is still pending.
+    if (captured && readyToRegister) registerPonto(captured);
   };
 
   return (
@@ -419,9 +405,7 @@ export function PontoModal() {
                 <h3 className="text-lg sm:text-xl font-bold text-foreground dark:text-foreground text-zinc-900 font-heading">
                   Ponto de Gravação & Expediente
                 </h3>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  GPS + Foto
-                </span>
+
               </div>
               <p className="text-xs text-zinc-400 dark:text-zinc-400 text-zinc-500 mt-0.5">
                 Foto e localização registradas no momento da batida.
@@ -533,100 +517,30 @@ export function PontoModal() {
           /* FORMULÁRIO DE PONTO */
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             {/* 1. Seleção de Tipo e Membro */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               {/* Primary action stays full width on phones; alternatives wrap below it. */}
               <div className="min-w-0">
                 <span className="block text-xs text-[var(--ui-muted)]">Próxima batida</span>
                 <strong className="mt-1 block text-lg">{dayCompleted ? 'Registros de hoje concluídos' : PONTO_LABELS[tipo]}</strong>
                 <p className="mt-1 text-xs text-[var(--ui-muted)]">Sugestão baseada nas suas batidas de hoje. O horário será registrado automaticamente.</p>
-                <details className="mt-3">
-                  <summary className="min-h-11 cursor-pointer py-2 text-sm text-[var(--ui-accent)]">Alterar tipo de registro</summary>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(internalEmployee ? INTERNAL_PONTO_SEQUENCE : ['entrada', 'saida'] as PontoTipo[]).map(value => (
-                      <button key={value} type="button" aria-pressed={tipo === value}
-                        onClick={() => setManualTipo(value)}
-                        className={`min-h-11 rounded-lg border px-2 py-2 text-xs font-semibold ${tipo === value ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)]/15' : 'border-[var(--ui-border)]'}`}>
-                        {PONTO_LABELS[value]}
-                      </button>
-                    ))}
-                  </div>
-                  <button type="button" onClick={() => setManualTipo(null)} className="min-h-11 text-xs text-[var(--ui-accent)]">Usar sugestão automática</button>
-                </details>
+
               </div>
 
-              {/* Membro da Equipe */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 dark:text-zinc-300 text-zinc-700 mb-1">
-                  Colaborador
-                </label>
-                <select
-                  value={employeeId}
-                  disabled={!IS_DEMO}
-                  onChange={(e) => {
-                    setEmployeeId(e.target.value);
-                    setLoggedEmployeeId(e.target.value);
-                  }}
-                  className="w-full bg-[var(--ui-raised)] dark:bg-[var(--ui-raised)] bg-slate-100 text-zinc-200 border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
-                >
-                  <optgroup label="Equipe Interna (4 Batidas)" className="bg-[var(--ui-raised)] text-[#10b981] font-bold">
-                    {employees
-                      .filter((e) => e.regime === 'interno' || e.funcao === 'interno')
-                      .map((emp) => {
-                        const acc = USERS_DATABASE.find((u) => u.employeeId === emp.id);
-                        return (
-                          <option key={emp.id} value={emp.id} className="bg-[var(--ui-raised)] text-foreground font-normal">
-                            {emp.nome} ({acc?.cargo || 'Interno CLT'})
-                          </option>
-                        );
-                      })}
-                  </optgroup>
-                  <optgroup label="Filmmakers (Externo - Restaurante)" className="bg-[var(--ui-raised)] text-[#38bdf8] font-bold">
-                    {employees
-                      .filter((e) => e.funcao === 'filmmaker')
-                      .map((emp) => (
-                        <option key={emp.id} value={emp.id} className="bg-[var(--ui-raised)] text-foreground font-normal">
-                          {emp.nome} (Filmmaker)
-                        </option>
-                      ))}
-                  </optgroup>
-                  <optgroup label="Modelos Gastronômicas (Externo)" className="bg-[var(--ui-raised)] text-[#f472b6] font-bold">
-                    {employees
-                      .filter((e) => e.funcao === 'modelo' || e.funcao === 'criadora')
-                      .map((emp) => (
-                        <option key={emp.id} value={emp.id} className="bg-[var(--ui-raised)] text-foreground font-normal">
-                          {emp.nome} (Modelo)
-                        </option>
-                      ))}
-                  </optgroup>
-                  <optgroup label="Gestão & Donos (Acesso Total)" className="bg-[var(--ui-raised)] text-[#fbbf24] font-bold">
-                    {employees
-                      .filter((e) => e.funcao === 'dono' || e.funcao === 'gerente')
-                      .map((emp) => {
-                        const acc = USERS_DATABASE.find((u) => u.employeeId === emp.id);
-                        return (
-                          <option key={emp.id} value={emp.id} className="bg-[var(--ui-raised)] text-foreground font-normal">
-                            {emp.nome} ({acc?.cargo || (emp.funcao === 'dono' ? 'Dono' : 'Gerente')})
-                          </option>
-                        );
-                      })}
-                  </optgroup>
-                </select>
-              </div>
             </div>
 
-            {/* Aviso de Rotina interna / Regime */}
-            <div className={`p-2.5 rounded-xl border text-[11px] flex items-center gap-2 ${
-              currentMember?.regime === 'interno'
-                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-                : 'bg-sky-500/10 border-sky-500/25 text-sky-300'
-            }`}>
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>
-                {currentMember?.regime === 'interno'
-                  ? 'Norma configurada pela agência: Jornada interna de seg. a sex. (máx 8h48/dia para 44h sem sábados). 4 batidas diárias: Entrada, Saída para almoço, Volta do almoço e Saída do expediente.'
-                  : 'Regime Externo (Restaurante): Ponto de Entrada e Saída no local com selfie e geolocalização por satélite (raio máx. 300m). Totalização semanal.'}
-              </span>
-            </div>
+            <fieldset className="min-w-0">
+              <legend className="mb-2 text-xs font-semibold text-zinc-300">Tipo de batida</legend>
+              <div className={`grid gap-2 ${internalEmployee ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
+                {(internalEmployee ? INTERNAL_PONTO_SEQUENCE : ['entrada', 'saida'] as PontoTipo[]).map(value => (
+                  <button key={value} type="button" aria-pressed={!dayCompleted && tipo === value}
+                    onClick={() => setManualTipo(value)}
+                    className={`min-h-12 rounded-xl border px-2 py-3 text-xs font-semibold transition-colors ${!dayCompleted && tipo === value ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)]/15 text-[var(--ui-accent)]' : 'border-[var(--ui-border)] text-zinc-300 hover:bg-[var(--ui-hover)]'}`}>
+                    {PONTO_LABELS[value]}
+                  </button>
+                ))}
+              </div>
+              {manualTipo && <button type="button" onClick={() => setManualTipo(null)} className="mt-1 min-h-11 text-xs text-[var(--ui-accent)]">Usar sugestão automática</button>}
+            </fieldset>
 
             {/* 2. Restaurante Cliente (Opcional) */}
             <div>
@@ -636,11 +550,11 @@ export function PontoModal() {
               <div className="relative">
                 <select
                   value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
+                  onChange={(e) => { setClientId(e.target.value); setEventId(null); }}
                   className="w-full bg-[var(--ui-raised)] dark:bg-[var(--ui-raised)] bg-slate-50 text-foreground dark:text-foreground text-zinc-900 border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
                 >
                   <option value="" className="bg-[var(--ui-raised)] text-zinc-400">
-                    Sem restaurante selecionado (Usar localização GPS atual / Sede)
+                    Sem restaurante (registrar apenas o GPS atual)
                   </option>
                   {clients.map((c) => (
                     <option key={c.id} value={c.id} className="bg-[var(--ui-raised)] text-foreground">
@@ -681,6 +595,13 @@ export function PontoModal() {
                     </div>
                   </div>
 
+                  {!readyToRegister && (
+                    <p className="text-xs text-center text-zinc-400" role="status">
+                      Foto capturada. {permissionState !== 'granted' || latitude === null || longitude === null || !accuracy
+                        ? 'Ative o GPS abaixo e confirme o ponto quando a localização estiver disponível.'
+                        : 'Aguarde a sincronização e confirme o ponto.'}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
@@ -741,11 +662,11 @@ export function PontoModal() {
                     <button
                       type="button"
                       onClick={captureAndRegister}
-                      disabled={!isCameraActive || dayCompleted || isLocating || permissionState !== 'granted' || !accuracy || (!IS_DEMO && syncStatus !== 'saved')}
+                      disabled={!isCameraActive || dayCompleted}
                       className="flex min-h-12 w-full items-center justify-center gap-2 brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground font-bold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-[var(--ui-accent)]/20 transition-all cursor-pointer active:scale-95"
                     >
                       <Camera className="w-4 h-4" />
-                      <span>{isLocating ? 'Aguardando GPS...' : 'Tirar foto e registrar'}</span>
+                      <span>{readyToRegister ? 'Tirar foto e registrar' : 'Tirar foto'}</span>
                     </button>
                   </div>
                 </div>
@@ -760,7 +681,7 @@ export function PontoModal() {
                   <MapPin className="w-4 h-4 text-[#38bdf8]" />
                   Geolocalização (GPS Real)
                 </span>
-                <div className="flex items-center gap-2">
+                {latitude !== null && longitude !== null && <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={requestGeolocation}
@@ -770,30 +691,8 @@ export function PontoModal() {
                     <RefreshCw className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
                     <span>{isLocating ? 'Obtendo GPS...' : 'Atualizar GPS'}</span>
                   </button>
-                </div>
+                </div>}
               </div>
-
-              {/* Se o GPS foi negado ou houve erro */}
-              {(permissionState === 'denied' || geoError || (latitude === null && !isLocating)) && (
-                <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-200 text-xs flex flex-col items-center justify-center gap-3 text-center">
-                  <div className="flex w-full items-center justify-center gap-2">
-                    <MapPin className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                    <div className="flex min-w-0 flex-col items-center gap-1">
-                      <span className="font-bold text-foreground">Localização do Estabelecimento</span>
-                      <span className="text-[11px] text-zinc-300">
-                        {geoError || 'Autorize o GPS do dispositivo para registrar sua localização real.'}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={IS_DEMO ? handleUseOfficialCoords : requestGeolocation}
-                    className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-black font-bold text-xs transition-all shadow shrink-0 cursor-pointer self-center"
-                  >
-                    {IS_DEMO ? 'Confirmar local demonstrativo' : 'Ativar GPS do dispositivo'}
-                  </button>
-                </div>
-              )}
 
               {/* Se temos latitude e longitude */}
               {latitude !== null && longitude !== null ? (
@@ -830,7 +729,9 @@ export function PontoModal() {
                       )}
                       <div>
                         <span>
-                          {isInsideRadius
+                          {distanceMeters === null
+                            ? 'Localização GPS registrada, sem validação de raio'
+                            : isInsideRadius
                             ? 'Dentro do raio do restaurante'
                             : 'Atenção: Fora do raio do restaurante'}
                         </span>
@@ -886,10 +787,11 @@ export function PontoModal() {
 
                   <div>
                     <h5 className="text-xs font-bold text-foreground">
-                      Permissão de Localização do Dispositivo Obrigatória
+                      Localização do dispositivo
                     </h5>
+                    {geoError && <p role="alert" className="mt-2 text-xs text-amber-300">{geoError}</p>}
                     <p className="text-[11px] text-zinc-400 max-w-xs mt-0.5">
-                      Para validar sua presença física no restaurante com precisão, autorize o acesso ao GPS do aparelho.
+                      Para registrar sua localização atual, autorize o acesso ao GPS do aparelho. O restaurante é opcional.
                     </p>
                   </div>
                   <div className="flex items-center justify-center gap-2 pt-1">

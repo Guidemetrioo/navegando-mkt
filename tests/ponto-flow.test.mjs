@@ -17,7 +17,7 @@ test('next punch follows all four registrations, including early and late lunch'
  assert.equal(nextPonto(employee,rows,now),null);
  assert.equal(nextPonto(employee,[],now),'entrada','a late arrival must never be mislabeled as lunch');
  assert.equal(nextPonto(employee,[at('entrada','05:00:00')],new Date('2026-12-04T08:00:00-03:00')),'almoco');
- assert.equal(PONTO_LABELS.retorno_almoco,'Volta do almoço');
+ assert.equal(PONTO_LABELS.retorno_almoco,'Término do almoço');
 });
 test('suggestion isolates employees, local business dates and external restaurants',()=>{
  const now=new Date('2026-12-04T13:00:00-03:00');

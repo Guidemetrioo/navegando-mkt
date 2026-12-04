@@ -133,3 +133,18 @@ test('standard briefing PDF document data builds Flor do Paraiso style metadata,
  assert.equal(paged.pages[0].length,4);
  assert.equal(paged.pages[1].length,1);
 });
+
+
+test('the four editors can consult the full schedule and assigned team without granting management to other internal staff',()=>{
+ const {mayAccess,scopeSnapshotForMember,isManager}=require('../src/lib/workspace.ts');
+ const event={kind:'events',id:'scheduled-restaurant',revision:1,data:{id:'scheduled-restaurant',assigned_employee_ids:['film-other','model-other'],data:'2026-12-04',hora_inicio:'10:00',hora_fim:'12:00'}};
+ for(const id of ['usr-carol','usr-lucas','usr-guilherme-guimaraes','usr-matheus-malheiro']){
+  for(const view of ['mes','semana','escala'])assert.equal(mayAccess('interno',view,id),true);
+  const snapshot={member:{employee_id:id,user_id:'auth-'+id,role:'interno'},records:[event]};
+  assert.deepEqual(scopeSnapshotForMember(snapshot).records[0].data.assigned_employee_ids,['film-other','model-other']);
+  assert.equal(isManager('interno'),false);
+  if(id!=='usr-lucas')assert.equal(mayAccess('interno','financeiro',id),false);
+ }
+ assert.equal(mayAccess('interno','escala','usr-other'),false);
+ assert.equal(mayAccess('modelo','escala','usr-carol'),false);
+});

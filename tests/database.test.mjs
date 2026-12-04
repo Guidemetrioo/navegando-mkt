@@ -141,6 +141,19 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     const s=await commit([change('pontos','p-real',{employee_id:'usr-victor',client_id:'c-real',tipo:'entrada',foto_url:`private:ponto-evidencias/${actors.film}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,data_hora:'1999-01-01T00:00:00Z',status_localizacao:'fora_do_raio'})]);
     const p=s.records.find(r=>r.id==='p-real');assert(!p.data.data_hora.startsWith('1999'));assert.equal(p.data.status_localizacao,'no_local');
   });
+  await t.test('external attendance without restaurant keeps real GPS and requires entry before exit',async()=>{
+    await as('film');
+    const evidence={employee_id:'usr-victor',client_id:null,event_id:'stale-event',tipo:'entrada',foto_url:`private:ponto-evidencias/${actors.film}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,status_localizacao:'no_local',distancia_metros:0};
+    await assert.rejects(commit([change('pontos','optional-out-before-entry',{...evidence,tipo:'saida'})]),/entrada/);
+    const saved=await commit([change('pontos','optional-entry',evidence)]);
+    const row=saved.records.find(r=>r.id==='optional-entry').data;
+    assert.equal(row.client_id,null);assert.equal(row.event_id,null);
+    assert.equal(row.status_localizacao,'manual');assert.equal(row.distancia_metros,undefined);
+    assert.equal(row.latitude,-23.55);assert.equal(row.longitude,-46.63);
+    await assert.rejects(commit([change('pontos','optional-duplicate',evidence)]),/registrado hoje/);
+    await assert.rejects(commit([change('pontos','optional-no-gps',{...evidence,tipo:'saida',latitude:undefined})]),/Evidências/);
+    await commit([change('pontos','optional-out',{...evidence,tipo:'saida'})]);
+  });
   await t.test('attendance evidence cannot be edited or deleted',async()=>{await as('owner');await assert.rejects(commit([change('pontos','p-real',null,1)]),/pessoal/);});
   await t.test('other employees cannot read a coworker attendance',async()=>{await as('model');assert(!(await snapshot()).records.some(r=>r.id==='p-real'));});
   await t.test('managers can audit the team attendance',async()=>{await as('manager');assert((await snapshot()).records.some(r=>r.id==='p-real'));});

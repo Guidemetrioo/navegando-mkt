@@ -331,101 +331,71 @@ export function PontoView() {
       </section>
       )}
 
-      {/* 2. Barra de Controle: Filtros e Botão de Ação */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-white rounded-2xl border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Mobile: equal-width pairs; wider screens place all filters in one row. */}
+      <section aria-label="Filtros do ponto" className="flex min-w-0 flex-col gap-4 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+        <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-6">
           {isManagerOrOwner && (
-            <label className="flex flex-col gap-1 text-xs text-zinc-400">
+            <label className="col-span-2 flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
               Funcionário
               <select aria-label="Funcionário" value={selectedFilterEmpId} onChange={e => setSelectedFilterEmpId(e.target.value)}
-                className="max-w-full text-xs bg-[var(--ui-raised)] text-foreground border border-[var(--ui-border)] rounded-xl px-3 py-2">
+                className="h-12 w-full min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-base text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]">
                 <option value="all">Toda a equipe ({employees.length})</option>
-                {[...employees].sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(emp => (
-                  <option key={emp.id} value={emp.id}>{emp.nome}</option>
-                ))}
+                {[...employees].sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(emp => <option key={emp.id} value={emp.id}>{emp.nome}</option>)}
               </select>
             </label>
           )}
-          <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
             Data inicial
             <input type="date" aria-label="Data inicial" value={startDate} max={endDate || undefined}
               onChange={e => setStartDate(e.target.value)}
-              className="min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 py-2 text-foreground" />
+              className="h-12 w-full min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-base text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]" />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
             Data final
             <input type="date" aria-label="Data final" value={endDate} min={startDate || undefined}
               onChange={e => setEndDate(e.target.value)}
-              className="min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 py-2 text-foreground" />
+              className="h-12 w-full min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-base text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]" />
           </label>
-          <button type="button" onClick={() => {const today = todayInSaoPaulo(); setStartDate(today); setEndDate(today);}}
-            className="text-xs text-[var(--ui-accent)] px-2 py-2">Hoje</button>
-          <button type="button" onClick={clearFilters} className="text-xs text-zinc-400 px-2 py-2 underline">Limpar filtros</button>
-
-          {/* Filtro por Restaurante */}
-          <select
-            aria-label="Local"
-            value={selectedFilterClientId}
-            onChange={(e) => setSelectedFilterClientId(e.target.value)}
-            className="text-xs bg-[var(--ui-raised)] text-zinc-200 border border-[var(--ui-border)] rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
-          >
-            <option value="all">Todos os locais</option>
-            <option value="internal">Sede / ponto interno</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </select>
-
-          {/* Filtro por Tipo */}
-          <select
-            aria-label="Tipo de batida"
-            value={selectedFilterTipo}
-            onChange={(e) => setSelectedFilterTipo(e.target.value)}
-            className="text-xs bg-[var(--ui-raised)] text-zinc-200 border border-[var(--ui-border)] rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
-          >
-            <option value="all">Todas as batidas</option>
-            <option value="entrada">Apenas Entradas</option>
-            <option value="almoco">Saída para almoço</option>
-            <option value="retorno_almoco">Volta do almoço</option>
-            <option value="saida">Apenas Saídas</option>
-          </select>
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
+            Local
+            <select aria-label="Local" value={selectedFilterClientId} onChange={e => setSelectedFilterClientId(e.target.value)}
+              className="h-12 w-full min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-base text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]">
+              <option value="all">Todos os locais</option>
+              <option value="internal">Sem restaurante</option>
+              {clients.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
+            Tipo de batida
+            <select aria-label="Tipo de batida" value={selectedFilterTipo} onChange={e => setSelectedFilterTipo(e.target.value)}
+              className="h-12 w-full min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-base text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]">
+              <option value="all">Todas as batidas</option>
+              <option value="entrada">Entrada</option>
+              <option value="almoco">Início do almoço</option>
+              <option value="retorno_almoco">Término do almoço</option>
+              <option value="saida">Saída</option>
+            </select>
+          </label>
         </div>
-
-        {/* Lado Direito: Alternador de Visualização & Botão Bater Ponto */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          {/* Seletor Cards / Tabela */}
-          <div className="flex items-center p-1 bg-[var(--ui-raised)] rounded-xl border border-[var(--ui-border)] text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('cards')}
-              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'cards' ? 'brand-solid bg-[var(--ui-accent)] text-foreground shadow-sm' : 'text-zinc-400 hover:text-foreground'
-              }`}
-              title="Visualização em Cards"
-             data-text-action="true"><span className="text-action-label">{"Cards"}</span></button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('tabela')}
-              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'tabela' ? 'brand-solid bg-[var(--ui-accent)] text-foreground shadow-sm' : 'text-zinc-400 hover:text-foreground'
-              }`}
-              title="Tabela de Auditoria"
-             data-text-action="true"><span className="text-action-label">{"Tabela"}</span></button>
+        <div className="grid grid-cols-2 gap-3 border-t border-[var(--ui-border)] pt-4 lg:grid-cols-[1fr_1fr_1.4fr]">
+          <div className="col-span-2 grid grid-cols-2 gap-3 lg:col-span-1">
+            <button type="button" onClick={() => {const today=todayInSaoPaulo();setStartDate(today);setEndDate(today);}}
+              className="h-12 rounded-xl border border-[var(--ui-border)] px-3 text-sm font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-hover)]">Hoje</button>
+            <button type="button" onClick={clearFilters}
+              className="h-12 rounded-xl border border-[var(--ui-border)] px-3 text-sm font-semibold text-zinc-300 hover:bg-[var(--ui-hover)]">Limpar filtros</button>
           </div>
-
-          {/* Botão de Bater Ponto */}
-          <button
-            type="button"
-            onClick={() => openPontoModal()}
-            className="gradient-cta flex items-center gap-1.5 text-foreground font-bold text-xs px-3.5 py-2 rounded-xl shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Bater Ponto Agora</span>
+          <div className="col-span-2 grid h-12 grid-cols-2 gap-1 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-1 lg:col-span-1" role="group" aria-label="Visualização dos pontos">
+            <button type="button" onClick={() => setActiveTab('cards')} aria-pressed={activeTab === 'cards'}
+              className={`min-w-0 rounded-lg text-sm font-semibold transition-colors ${activeTab === 'cards' ? 'brand-solid bg-[var(--ui-accent)] text-foreground' : 'text-zinc-400 hover:text-foreground'}`}>Cards</button>
+            <button type="button" onClick={() => setActiveTab('tabela')} aria-pressed={activeTab === 'tabela'}
+              className={`min-w-0 rounded-lg text-sm font-semibold transition-colors ${activeTab === 'tabela' ? 'brand-solid bg-[var(--ui-accent)] text-foreground' : 'text-zinc-400 hover:text-foreground'}`}>Tabela</button>
+          </div>
+          <button type="button" onClick={() => openPontoModal()}
+            className="gradient-cta col-span-2 flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-foreground transition-colors lg:col-span-1">
+            <Plus className="h-4 w-4 shrink-0" /><span>Bater Ponto Agora</span>
           </button>
         </div>
-      </div>
+      </section>
 
       <div className="text-xs text-zinc-400" role="status" aria-live="polite">
         {invalidPeriod ? 'A data final deve ser igual ou posterior à data inicial.' : `${filteredPontos.length} registro(s) encontrado(s)`}
