@@ -1,10 +1,11 @@
 'use client';
 import { todayInSaoPaulo } from '@/lib/date-utils';
+import { nextPonto, isInternalEmployee, PONTO_LABELS, INTERNAL_PONTO_SEQUENCE } from '@/lib/ponto-flow';
 
 import { IS_DEMO } from '@/lib/app-mode';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
-import { PontoTipo, PontoStatus, PontoRegistro, Client } from '@/types/database';
+import { PontoTipo, PontoStatus, PontoRegistro } from '@/types/database';
 import { EmployeeBadge } from '../agenda/EmployeeBadge';
 import { USERS_DATABASE } from '@/lib/auth-users';
 import {
@@ -33,7 +34,8 @@ export function PontoModal() {
 
   // Estados do formulário
   const [employeeId, setEmployeeId] = useState(loggedEmployeeId);
-  const [tipo, setTipo] = useState<PontoTipo>('entrada');
+  const [manualTipo, setManualTipo] = useState<PontoTipo | null>(null);
+  const submittedRef = useRef(false);
   const [clientId, setClientId] = useState('');
   const [eventId, setEventId] = useState<string | null>(null);
   const [observacao, setObservacao] = useState('');
@@ -48,6 +50,8 @@ export function PontoModal() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequest = useRef(0);
+  const geoRequest = useRef(0);
 
   // Estados de GPS / Geolocalização Real
   const [latitude, setLatitude] = useState<number | null>(null);
@@ -72,7 +76,7 @@ export function PontoModal() {
     const updateTime = () => {
       const now = new Date();
       setCurrentTime(
-        now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' })
       );
     };
     updateTime();
@@ -82,9 +86,14 @@ export function PontoModal() {
 
   // Membro atual
   const currentMember = employees.find((e) => e.id === employeeId) || employees[0];
+  const internalEmployee = isInternalEmployee(currentMember);
+  const suggestedTipo = nextPonto(currentMember, pontos, new Date(), clientId || null);
+  const tipo = manualTipo || suggestedTipo || 'saida';
+  const dayCompleted = !manualTipo && suggestedTipo === null;
 
   // Iniciar webcam com suporte a Frontal/Traseira
   const startCamera = useCallback(async (facing: 'user' | 'environment' = cameraFacing) => {
+    const request = ++cameraRequest.current;
     try {
       setCameraError(null);
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -99,6 +108,7 @@ export function PontoModal() {
         video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      if (request !== cameraRequest.current) { stream.getTracks().forEach(track => track.stop()); return; }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -108,6 +118,7 @@ export function PontoModal() {
       }
       setIsCameraActive(true);
     } catch (err: unknown) {
+      if (request !== cameraRequest.current) return;
       console.warn('Câmera indisponível ou permissão negada:', err);
       setCameraError('Não foi possível acessar a câmera. Autorize o acesso nas configurações do navegador e tente novamente.');
       setIsCameraActive(false);
@@ -132,6 +143,7 @@ export function PontoModal() {
 
   // Parar webcam
   const stopCamera = useCallback(() => {
+    cameraRequest.current++;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -156,8 +168,10 @@ export function PontoModal() {
     if (!ctx) { setCameraError('Não foi possível capturar a foto. Tente novamente.'); return; }
     if (cameraFacing === 'user') { ctx.translate(width, 0); ctx.scale(-1, 1); }
     ctx.drawImage(video, 0, 0, width, height);
-    setPhotoDataUrl(canvas.toDataURL('image/jpeg', 0.92));
+    const captured = canvas.toDataURL('image/jpeg', 0.85);
+    setPhotoDataUrl(captured);
     stopCamera();
+    return captured;
   };
 
   const handleUseOfficialCoords = () => {
@@ -175,6 +189,8 @@ export function PontoModal() {
 
   // Obter geolocalização real do navegador solicitando permissão ao dispositivo
   const requestGeolocation = useCallback(() => {
+    const request = ++geoRequest.current;
+    setLatitude(null); setLongitude(null); setAccuracy(null); setPermissionState('prompt'); setRealAddress(null);
     if (typeof window === 'undefined' || !navigator.geolocation) {
       setGeoError('Geolocalização não é suportada por este dispositivo.');
       setPermissionState('unsupported');
@@ -185,6 +201,7 @@ export function PontoModal() {
 
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        if (request !== geoRequest.current) return;
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         setLatitude(lat);
@@ -197,7 +214,7 @@ export function PontoModal() {
         try {
           const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`);
           const data = await res.json();
-          if (data.success && data.address) {
+          if (request === geoRequest.current && data.success && data.address) {
             setRealAddress(data.address);
           }
         } catch (e) {
@@ -205,6 +222,7 @@ export function PontoModal() {
         }
       },
       (err) => {
+        if (request !== geoRequest.current) return;
         setIsLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
           setPermissionState('denied');
@@ -235,9 +253,9 @@ export function PontoModal() {
   useEffect(() => {
     if (isPontoModalOpen && !modalInitializedRef.current) {
       modalInitializedRef.current = true;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the evidence draft on opening and synchronize camera lifecycle.
       setEmployeeId(loggedEmployeeId);
-      setTipo(pontoModalConfig?.tipo || 'entrada');
+      setManualTipo(pontoModalConfig?.tipo || null);
+      submittedRef.current = false;
       setSubmittedPonto(null);
       setPhotoDataUrl(null);
       setObservacao('');
@@ -254,21 +272,20 @@ export function PontoModal() {
 
       const targetClientId =
         pontoModalConfig?.preselectedClientId ||
-        (scheduledEvent ? scheduledEvent.client_id : clientsRef.current[0]?.id || '');
+        (scheduledEvent ? scheduledEvent.client_id : '');
 
       setClientId(targetClientId);
       setEventId(pontoModalConfig?.preselectedEventId || (scheduledEvent ? scheduledEvent.id : null));
 
-      // Iniciar câmera e obter localização automaticamente
-      startCamera();
-      requestGeolocation();
+      // Open sensors only when there is a registration left to make.
+      if (pontoModalConfig?.tipo || nextPonto(employees.find(e => e.id === loggedEmployeeId), pontos, new Date(), targetClientId || null)) {
+        startCamera();
+        requestGeolocation();
+      }
     } else if (!isPontoModalOpen) {
       modalInitializedRef.current = false;
       stopCamera();
     }
-    return () => {
-      stopCamera();
-    };
   }, [
     isPontoModalOpen,
     pontoModalConfig,
@@ -276,7 +293,11 @@ export function PontoModal() {
     startCamera,
     requestGeolocation,
     stopCamera,
+    employees,
+    pontos,
   ]);
+
+  useEffect(() => () => { stopCamera(); geoRequest.current++; }, [stopCamera]);
 
   if (!isPontoModalOpen) return null;
 
@@ -307,15 +328,18 @@ export function PontoModal() {
   const isInsideRadius = statusLocalizacao === 'no_local';
 
   // Submeter registro de ponto
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const registerPonto = (capturedPhoto = photoDataUrl) => {
+    if (submittedRef.current) return;
+    if (dayCompleted) { alert('Os registros de hoje já foram concluídos.'); return; }
+    if (!IS_DEMO && syncStatus !== 'saved') { alert('Aguarde a sincronização da base antes de registrar.'); return; }
+    if (!internalEmployee && !clientId) { alert('Selecione o restaurante antes de registrar.'); return; }
 
-    if (!photoDataUrl) {
-      alert('A foto de comprovação é obrigatória. Por favor, tire uma foto com a câmera ou carregue uma foto do colaborador.');
+    if (!capturedPhoto) {
+      alert('Tire uma foto com a câmera para registrar o ponto.');
       return;
     }
 
-    const finalPhoto = photoDataUrl;
+    const finalPhoto = capturedPhoto;
 
     if (latitude === null || longitude === null || !accuracy || permissionState !== 'granted') {
       alert('Permita o GPS e aguarde uma localização real antes de registrar o ponto.');
@@ -329,11 +353,14 @@ export function PontoModal() {
     const now = new Date();
     const exactIso = now.toISOString();
 
+    submittedRef.current = true;
+    try {
     const novoPonto = addPonto({
       employee_id: employeeId,
-      client_id: clientId || null,
-      event_id: eventId || null,
+      client_id: internalEmployee ? null : clientId || null,
+      event_id: internalEmployee ? null : eventId || null,
       tipo,
+      fluxo_versao: 2,
       data_hora: exactIso,
       foto_url: finalPhoto,
       latitude: finalLat,
@@ -359,6 +386,16 @@ export function PontoModal() {
     }
 
     if(novoPonto) setSubmittedPonto(novoPonto);
+    } catch (error) {
+      submittedRef.current = false;
+      alert(error instanceof Error ? error.message : 'O ponto não foi enviado. Sua foto foi preservada.');
+    }
+  };
+  const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); registerPonto(); };
+  const captureAndRegister = () => {
+    if (submittedRef.current) return;
+    const captured = capturePhoto();
+    if (captured) registerPonto(captured);
   };
 
   return (
@@ -367,7 +404,7 @@ export function PontoModal() {
       onClick={closePontoModal}
     >
       <div
-        className="relative w-full max-w-xl bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-white rounded-t-3xl sm:rounded-3xl border-t sm:border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200 shadow-2xl p-5 sm:p-7 flex flex-col gap-5 max-h-[92vh] overflow-y-auto pb-safe sm:pb-7"
+        className="relative w-full max-w-xl bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-white rounded-t-3xl sm:rounded-3xl border-t sm:border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200 shadow-2xl p-5 sm:p-7 flex flex-col gap-5 max-h-[92dvh] overflow-y-auto pb-safe sm:pb-7"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Grab bar para mobile */}
@@ -406,10 +443,10 @@ export function PontoModal() {
 
             <div>
               <h4 className="text-xl font-bold text-foreground dark:text-foreground text-zinc-900 font-heading">
-                Ponto de {submittedPonto.tipo === 'entrada' ? 'Entrada' : submittedPonto.tipo === 'almoco' ? 'Almoço (Intervalo)' : 'Saída'} {IS_DEMO ? 'salvo neste navegador' : isConfirmed ? 'confirmado na base central' : 'aguardando confirmação central'}
+                Ponto de {PONTO_LABELS[submittedPonto.tipo]} {IS_DEMO ? 'salvo neste navegador' : isConfirmed ? 'confirmado na base central' : 'aguardando confirmação central'}
               </h4>
               <p className="text-xs text-zinc-400 mt-1">
-                Horário informado: <strong className="text-emerald-400 font-mono">{new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</strong>. Aguarde o status de sincronização da base central.
+                Horário informado: <strong className="text-emerald-400 font-mono">{new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' })}</strong>. Aguarde o status de sincronização da base central.
               </p>
             </div>
 
@@ -422,7 +459,7 @@ export function PontoModal() {
                 <div className="text-right">
                   <span className="text-xs font-mono font-bold text-emerald-400 flex items-center gap-1 justify-end">
                     <Clock className="w-3.5 h-3.5" />
-                    {new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    {new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' })}
                   </span>
                   <span className="text-[10px] text-zinc-400 font-mono">
                     {new Date(submittedPonto.data_hora).toLocaleDateString('pt-BR')}
@@ -489,7 +526,7 @@ export function PontoModal() {
               onClick={closePontoModal}
               className="w-full brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground font-semibold py-3 rounded-xl transition-all cursor-pointer shadow-lg shadow-[var(--ui-accent)]/20"
             >
-              Concluir & Fechar
+              Fechar comprovante
             </button>
           </div>
         ) : (
@@ -497,46 +534,24 @@ export function PontoModal() {
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             {/* 1. Seleção de Tipo e Membro */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Tipo: Entrada, Almoço ou Saída */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 dark:text-zinc-300 text-zinc-700 mb-1">
-                  Tipo de Registro {currentMember?.regime === 'interno' ? '(CLT 3 Batidas)' : '(Campo)'}
-                </label>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-[var(--ui-raised)] dark:bg-[var(--ui-raised)] bg-slate-100 rounded-xl border border-[var(--ui-border)]">
-                  <button
-                    type="button"
-                    onClick={() => setTipo('entrada')}
-                    className={`py-1.5 px-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer text-center ${
-                      tipo === 'entrada'
-                        ? 'bg-emerald-500 text-foreground shadow-sm'
-                        : 'text-zinc-400 hover:text-foreground'
-                    }`}
-                  >
-                    Entrada
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTipo('almoco')}
-                    className={`py-1.5 px-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer text-center ${
-                      tipo === 'almoco'
-                        ? 'bg-amber-500 text-foreground shadow-sm'
-                        : 'text-zinc-400 hover:text-foreground'
-                    }`}
-                  >
-                    Almoço
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTipo('saida')}
-                    className={`py-1.5 px-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer text-center ${
-                      tipo === 'saida'
-                        ? 'brand-solid bg-[var(--ui-accent)] text-foreground shadow-sm'
-                        : 'text-zinc-400 hover:text-foreground'
-                    }`}
-                  >
-                    Saída
-                  </button>
-                </div>
+              {/* Primary action stays full width on phones; alternatives wrap below it. */}
+              <div className="min-w-0">
+                <span className="block text-xs text-[var(--ui-muted)]">Próxima batida</span>
+                <strong className="mt-1 block text-lg">{dayCompleted ? 'Registros de hoje concluídos' : PONTO_LABELS[tipo]}</strong>
+                <p className="mt-1 text-xs text-[var(--ui-muted)]">Sugestão baseada nas suas batidas de hoje. O horário será registrado automaticamente.</p>
+                <details className="mt-3">
+                  <summary className="min-h-11 cursor-pointer py-2 text-sm text-[var(--ui-accent)]">Alterar tipo de registro</summary>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(internalEmployee ? INTERNAL_PONTO_SEQUENCE : ['entrada', 'saida'] as PontoTipo[]).map(value => (
+                      <button key={value} type="button" aria-pressed={tipo === value}
+                        onClick={() => setManualTipo(value)}
+                        className={`min-h-11 rounded-lg border px-2 py-2 text-xs font-semibold ${tipo === value ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)]/15' : 'border-[var(--ui-border)]'}`}>
+                        {PONTO_LABELS[value]}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setManualTipo(null)} className="min-h-11 text-xs text-[var(--ui-accent)]">Usar sugestão automática</button>
+                </details>
               </div>
 
               {/* Membro da Equipe */}
@@ -553,7 +568,7 @@ export function PontoModal() {
                   }}
                   className="w-full bg-[var(--ui-raised)] dark:bg-[var(--ui-raised)] bg-slate-100 text-zinc-200 border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
                 >
-                  <optgroup label="Equipe Interna (CLT 3 Batidas)" className="bg-[var(--ui-raised)] text-[#10b981] font-bold">
+                  <optgroup label="Equipe Interna (4 Batidas)" className="bg-[var(--ui-raised)] text-[#10b981] font-bold">
                     {employees
                       .filter((e) => e.regime === 'interno' || e.funcao === 'interno')
                       .map((emp) => {
@@ -608,7 +623,7 @@ export function PontoModal() {
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>
                 {currentMember?.regime === 'interno'
-                  ? 'Norma configurada pela agência: Jornada interna de seg. a sex. (máx 8h48/dia para 44h sem sábados). 3 batidas diárias: Entrada, Almoço e Saída.'
+                  ? 'Norma configurada pela agência: Jornada interna de seg. a sex. (máx 8h48/dia para 44h sem sábados). 4 batidas diárias: Entrada, Saída para almoço, Volta do almoço e Saída do expediente.'
                   : 'Regime Externo (Restaurante): Ponto de Entrada e Saída no local com selfie e geolocalização por satélite (raio máx. 300m). Totalização semanal.'}
               </span>
             </div>
@@ -725,12 +740,12 @@ export function PontoModal() {
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
-                      onClick={capturePhoto}
-                      disabled={!isCameraActive}
-                      className="flex items-center gap-2 brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground font-bold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-[var(--ui-accent)]/20 transition-all cursor-pointer active:scale-95"
+                      onClick={captureAndRegister}
+                      disabled={!isCameraActive || dayCompleted || isLocating || permissionState !== 'granted' || !accuracy || (!IS_DEMO && syncStatus !== 'saved')}
+                      className="flex min-h-12 w-full items-center justify-center gap-2 brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground font-bold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-[var(--ui-accent)]/20 transition-all cursor-pointer active:scale-95"
                     >
                       <Camera className="w-4 h-4" />
-                      <span>Tirar foto</span>
+                      <span>{isLocating ? 'Aguardando GPS...' : 'Tirar foto e registrar'}</span>
                     </button>
                   </div>
                 </div>
@@ -766,16 +781,16 @@ export function PontoModal() {
                     <div className="flex min-w-0 flex-col items-center gap-1">
                       <span className="font-bold text-foreground">Localização do Estabelecimento</span>
                       <span className="text-[11px] text-zinc-300">
-                        {geoError || 'Utilize as coordenadas oficiais cadastradas para o local selecionado.'}
+                        {geoError || 'Autorize o GPS do dispositivo para registrar sua localização real.'}
                       </span>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={handleUseOfficialCoords}
+                    onClick={IS_DEMO ? handleUseOfficialCoords : requestGeolocation}
                     className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-black font-bold text-xs transition-all shadow shrink-0 cursor-pointer self-center"
                   >
-                    Confirmar Local Selecionado
+                    {IS_DEMO ? 'Confirmar local demonstrativo' : 'Ativar GPS do dispositivo'}
                   </button>
                 </div>
               )}
@@ -947,10 +962,11 @@ export function PontoModal() {
               </button>
               <button
                 type="submit"
-                className="flex-[2] py-3 px-4 rounded-xl brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground text-xs font-bold shadow-lg shadow-[var(--ui-accent)]/25 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                disabled={!photoDataUrl || dayCompleted || (!IS_DEMO && syncStatus !== 'saved')}
+                className="disabled:opacity-50 flex-[2] py-3 px-4 rounded-xl brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground text-xs font-bold shadow-lg shadow-[var(--ui-accent)]/25 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Confirmar Ponto de {tipo === 'entrada' ? 'Entrada' : tipo === 'almoco' ? 'Almoço (Intervalo)' : 'Saída'}</span>
+                <span>Confirmar Ponto de {PONTO_LABELS[tipo]}</span>
               </button>
             </div>
           </form>

@@ -7,11 +7,16 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-export async function requireMember() {
+export async function requireIdentity() {
   if (IS_DEMO || !HAS_CLOUD_CONFIG) throw new ApiError(503, 'Base central ainda não configurada.');
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) throw new ApiError(401, 'Entre com seu e-mail e senha cadastrados no Supabase.');
+  return { supabase, user };
+}
+
+export async function requireMember() {
+  const { supabase, user } = await requireIdentity();
   const version = await supabase.rpc('agency_workspace_version');
   if (version.error || ![2, 3].includes(version.data)) throw new ApiError(503, 'Não foi possível verificar a versão da base central.');
   const result = await supabase.rpc('agency_snapshot');

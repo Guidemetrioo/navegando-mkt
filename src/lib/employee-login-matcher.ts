@@ -151,6 +151,6 @@ export const HIERARCHY_LABELS: Record<'dono' | 'gerente' | 'filmmaker' | 'modelo
   interno: {
     label: 'Equipe Interna (CLT)',
     nivel: 'Nível 3 • Operação Interna',
-    acessos: 'Agenda, Minha Agenda, Ponto CLT (3 batidas: Entrada, Almoço e Saída), Briefing e Meus Reembolsos',
+    acessos: 'Agenda, Minha Agenda, Ponto CLT (4 batidas: Entrada, Saída para Almoço, Volta do Almoço e Saída), Briefing e Meus Reembolsos',
   },
 };

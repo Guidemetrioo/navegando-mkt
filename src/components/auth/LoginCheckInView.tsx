@@ -518,7 +518,7 @@ export function LoginCheckInView() {
                     </h4>
                     <p className="text-xs text-zinc-300 mt-0.5 leading-relaxed">
                       Jornada máxima de <strong>8h48min diárias</strong> de segunda a sexta-feira (44h semanais, sem necessidade de trabalho aos sábados).
-                      Conforme as normas, você deve registrar o ponto <strong>apenas 3 vezes ao dia</strong>: na entrada, no almoço e na saída.
+                      Conforme as normas, você deve registrar o ponto <strong>apenas 4 vezes ao dia</strong>: na entrada, na saída para almoço, na volta do almoço e na saída do expediente.
                     </p>
                   </div>
                 </div>
@@ -561,6 +561,10 @@ export function LoginCheckInView() {
                       <span className="text-[10px] text-zinc-400">Intervalo intrajornada</span>
                     </button>
 
+                    <button type="button" onClick={() => setPontoTipo('retorno_almoco')} className="min-h-11 rounded-2xl border border-[var(--ui-border)] p-3 text-left text-sm text-sky-300">
+                      Volta do almoço
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setPontoTipo('saida')}
@@ -571,7 +575,7 @@ export function LoginCheckInView() {
                       }`}
                     >
                       <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1">
-                        3ª Batida Final
+                        4ª Batida Final
                       </span>
                       <span className="font-bold text-sm text-foreground">Saída Expediente</span>
                       <span className="text-[10px] text-zinc-400">Encerramento da jornada</span>

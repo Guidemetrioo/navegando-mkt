@@ -20,7 +20,7 @@ export interface UserAccount {
  * - Gerentes: Alexandre, Vitor Cordoba (Vitinho), Matheus e Larissa (Acesso Total + Ponto + Métricas)
  * - Filmmakers: Victor, Matheus Gimenez, Henry (Agenda + DAM + Relatórios + Métricas Insta)
  * - Modelos: Isa, Gi, Mi, Ju (Apenas Agenda + Ponto)
- * - Interno: Carol, Bruna, Lucas Verraz, Evelin, Julia Int, Augusto (Regime CLT 2026/2027 - 3 batidas)
+ * - Interno: Carol, Bruna, Lucas Verraz, Evelin, Julia Int, Augusto (Regime CLT 2026/2027 - 4 batidas)
  */
 export const USERS_DATABASE: UserAccount[] = [
   // ==========================================
@@ -183,7 +183,7 @@ export const USERS_DATABASE: UserAccount[] = [
 
   // ==========================================
   // 5. EQUIPE INTERNA (Escritório - Segunda a Sexta)
-  // Regime CLT 2026/2027: 3 batidas de ponto (Entrada, Almoço, Saída)
+  // Regime CLT 2026/2027: 4 batidas de ponto (Entrada, Saída para Almoço, Volta do Almoço, Saída)
   // ==========================================
   {
     employeeId: 'usr-carol',
@@ -303,7 +303,8 @@ export const CLT_NORMS_2026 = {
   DIAS_TRABALHO: 'Escala 5x2 (2 dias de DSR por semana)',
   BATIDAS_OBRIGATORIAS_INTERNO: [
     { tipo: 'entrada', label: '1ª Batida: Entrada da Manhã' },
-    { tipo: 'almoco', label: '2ª Batida: Intervalo de Almoço' },
-    { tipo: 'saida', label: '3ª Batida: Saída do Expediente' },
+    { tipo: 'almoco', label: '2ª Batida: Saída para Almoço' },
+    { tipo: 'retorno_almoco', label: '3ª Batida: Volta do Almoço' },
+    { tipo: 'saida', label: '4ª Batida: Saída do Expediente' },
   ],
 } as const;

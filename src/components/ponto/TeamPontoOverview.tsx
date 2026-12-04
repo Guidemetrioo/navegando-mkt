@@ -1,4 +1,5 @@
 'use client';
+import { PONTO_LABELS } from '@/lib/ponto-flow';
 
 import type { Employee, PontoRegistro } from '@/types/database';
 import { teamPontoHistory } from '@/lib/ponto-history';
@@ -37,7 +38,7 @@ export function TeamPontoOverview({ employees, pontos, employeeId, onPhoto }: Pr
                 <p className="text-zinc-400 mt-1">{employee.cargo_detalhado || employee.funcao}</p>
                 {arrival ? <>
                   <p className="mt-2 text-foreground font-medium">{date}</p>
-                  <p className="text-zinc-400">{{ entrada: 'Entrada', almoco: 'Almoço', saida: 'Saída' }[arrival.tipo]} · {registros.length} batida(s)</p>
+                  <p className="text-zinc-400">{PONTO_LABELS[arrival.tipo]} · {registros.length} batida(s)</p>
                   <a href={`https://www.google.com/maps?q=${arrival.latitude},${arrival.longitude}`} target="_blank" rel="noopener noreferrer"
                     className="block mt-1 text-[var(--ui-accent)] underline break-words"><PontoStreet ponto={arrival} /></a>
                   {!arrival.foto_url && <p className="mt-1 text-zinc-400">Foto não disponível</p>}

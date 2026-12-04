@@ -517,7 +517,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const openPontoModal = useCallback(
-    (preselectedClientId?: string, preselectedEventId?: string, tipo: PontoTipo = 'entrada') => {
+    (preselectedClientId?: string, preselectedEventId?: string, tipo?: PontoTipo) => {
       setPontoModalConfig({ preselectedClientId, preselectedEventId, tipo });
       setIsPontoModalOpen(true);
     },

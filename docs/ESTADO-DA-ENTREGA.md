@@ -1,3 +1,26 @@
+# Atualização operacional — 04/12/2026
+
+Esta seção atualiza as evidências antigas deste documento.
+
+- Banco real acessível, esquema versão 3. Aplicadas as migrações 012 e 013, sem substituir as demais permissões. Confirmação no SQL Editor: volta do almoço e consulta leve ativas.
+- Ponto interno: entrada, saída para almoço, volta do almoço e saída do expediente. Próxima batida sugerida pelo histórico do dia em São Paulo. Jornadas iniciadas antes da atualização podem terminar pelo fluxo antigo.
+- Foto capturada diretamente da câmera e GPS real. Um botão captura e envia; a interface diferencia envio pendente de confirmação central.
+- Banco de horas passa a descontar o intervalo realmente registrado nas jornadas com quatro batidas. Históricos antigos não foram reescritos.
+- Consulta de alterações por token, verificação a cada 30 segundos em aba visível e atualização ao voltar para a tela. Salvamentos continuam imediatos. Links privados de fotos são renovados periodicamente.
+- Backup operacional real criado e verificado antes da atualização: 315 registros e 14 arquivos. A cópia criptografada está fora do repositório. Não inclui senhas nem configurações do Supabase Auth.
+- Verificações locais: 131 testes aprovados, TypeScript e build de produção aprovados. Dependências de produção sem vulnerabilidades reportadas pelo npm audit.
+
+## Operação contínua a confirmar
+
+- Última execução bem-sucedida do backup agendado no GitHub e secrets do ambiente production-backup. O workflow a cada seis horas existe; sua execução remota ainda não foi comprovada nesta revisão.
+- Ensaio de recuperação em projeto Supabase separado, incluindo contas, configuração de autenticação e evidências. A verificação do arquivo não equivale a esse ensaio completo.
+- URL pública administrativa SITE_URL, monitoramento de disponibilidade e alertas de falhas/consumo.
+- Homologação da câmera e do GPS em celulares reais. Nesta revisão não foram criadas batidas fictícias na base da empresa.
+
+Nenhum sistema permite garantir falha zero ou perda zero; backups, restauração testada e acompanhamento de incidentes precisam permanecer ativos.
+
+---
+
 # Verificação de confiabilidade — 13/11/2026
 
 Esta seção prevalece sobre os registros históricos abaixo.
@@ -92,3 +115,4 @@ Consulte o relatório de verificação entregue para o resultado final de lint, 
 - A auditoria npm de ferramentas de desenvolvimento ainda pode apontar avisos na cadeia do ESLint; isso não foi resolvido com downgrade incompatível ou atualização forçada. A auditoria de dependências de produção é verificada separadamente.
 
 **Situação de liberação: não liberar como única base operacional antes de concluir os testes de homologação e recuperação descritos no guia.**
+

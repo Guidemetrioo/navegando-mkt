@@ -73,10 +73,10 @@ export const PAGE_TUTORIALS: Record<AgendaView, PageTutorialData> = {
     subtitle: 'Visão personalizada do dia para cada membro da equipe da agência',
     category: 'Visão Geral',
     purpose:
-      'Esta página é a central de comando individual de cada colaborador ao entrar no sistema. Ela reúne em uma única tela os compromissos do dia, o status do ponto eletrônico (CLT 3 batidas para equipe interna ou check-in externo para filmmakers/modelos), atalhos rápidos e avisos operacionais.',
+      'Esta página é a central de comando individual de cada colaborador ao entrar no sistema. Ela reúne em uma única tela os compromissos do dia, o status do ponto eletrônico (CLT 4 batidas para equipe interna ou check-in externo para filmmakers/modelos), atalhos rápidos e avisos operacionais.',
     installedFunctions: [
       'Resumo em tempo real das gravações agendadas para hoje e próximos dias',
-      'Painel de controle das 3 batidas obrigatórias CLT (Entrada, Almoço e Saída) ou Check-in em Restaurante',
+      'Painel de controle das 4 batidas obrigatórias CLT (Entrada, Saída para Almoço, Volta do Almoço e Saída) ou Check-in em Restaurante',
       'Atalhos de 1 clique para abrir a câmera do ponto, lançar gravações ou cadastrar entregáveis',
       'Relógio sincronizado e identificação clara do cargo e permissões do usuário logado',
     ],
@@ -494,14 +494,14 @@ export const PAGE_TUTORIALS: Record<AgendaView, PageTutorialData> = {
   ponto: {
     view: 'ponto',
     title: 'Ponto Eletrônico, Biometria & Geolocalização GPS',
-    subtitle: 'Controle de presença em campo (Restaurantes) e jornada interna CLT (3 batidas)',
+    subtitle: 'Controle de presença em campo (Restaurantes) e jornada interna CLT (4 batidas)',
     category: 'Operação & RH',
     purpose:
-      'Gerencia todos os registros de presença da equipe com foto tirada na hora pela câmera (frontal ou traseira) e coordenadas reais de GPS. O sistema opera em dois regimes automáticos: Regime Interno CLT (3 batidas obrigatórias: Entrada, Almoço e Saída) e Regime Externo de Campo (Entrada e Saída no restaurante com cálculo de distância em metros).',
+      'Gerencia todos os registros de presença da equipe com foto tirada na hora pela câmera (frontal ou traseira) e coordenadas reais de GPS. O sistema opera em dois regimes automáticos: Regime Interno CLT (4 batidas obrigatórias: Entrada, Saída para Almoço, Volta do Almoço e Saída) e Regime Externo de Campo (Entrada e Saída no restaurante com cálculo de distância em metros).',
     installedFunctions: [
       'Captura fotográfica ao vivo com alternador de câmera frontal/traseira (sem permitir fotos antigas da galeria)',
       'Cálculo matemático de distância (Haversine) entre o GPS do celular e a coordenada do restaurante (Raio de 300m)',
-      'Regra de 3 batidas diárias para a Equipe Interna (Entrada → Almoço → Saída)',
+      'Regra de 4 batidas diárias para a Equipe Interna (Entrada → Almoço → Volta do Almoço → Saída)',
       'Radar ao vivo e histórico auditável com foto, horário exato, precisão do GPS e distância do local',
     ],
     agencyBenefits: [

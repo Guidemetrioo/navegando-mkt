@@ -20,6 +20,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
   const [tick,setTick] = useState(0);
   const draftSlot = useRef('');
   const base = useRef<CloudSnapshot|null>(null);
+  const changeToken = useRef<string|null>(null);
   const latest = useRef(data);
   const pending = useRef<RequestBatch|null>(null);
   const busy = useRef(false);
@@ -46,7 +47,15 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
     const observed=latest.current;
     const previous=base.current;
     try {
-      const response=await fetch('/api/workspace',{cache:'no-store'});
+      const response=await fetch('/api/workspace',{cache:'no-store',headers:base.current && changeToken.current ? {'If-None-Match':changeToken.current} : {}});
+      if (version!==epoch.current) return;
+      if (response.status===304 && base.current) {
+        const dirty=Boolean(pending.current || diffWorkspace(base.current,latest.current).length);
+        setStatus(dirty ? 'pending' : 'saved');
+        setMessage('');
+        if (dirty) setTick(t=>t+1);
+        return;
+      }
       const result=await response.json();
       if (version!==epoch.current) return;
       if (response.status===401 || response.status===403) {
@@ -56,6 +65,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       }
       if (!response.ok) throw new Error(result.error || 'Base central indisponível.');
       validateCloudSnapshot(result);
+      changeToken.current=response.headers.get('etag');
       const snapshot=result;
       const remote=workspaceFrom(snapshot);
       const sameUser=previous?.member.user_id===snapshot.member.user_id;
@@ -132,15 +142,15 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       if (event==='SIGNED_IN' || event==='TOKEN_REFRESHED') queueMicrotask(()=>{void load();});
       if (event==='SIGNED_OUT') { saveDraft(); epoch.current++; base.current=null; pending.current=null; paused.current=false; recovery.current=null; latest.current=emptyWorkspace(); apply(latest.current,null); setStatus('signed-out'); }
     });
-    const online=()=>{ if (!paused.current) void load(); };
+    const online=()=>{ if (!paused.current && document.visibilityState !== 'hidden') void load(); };
     window.addEventListener('online',online);
     window.addEventListener('focus',online);
-    const poll=setInterval(()=>{if (base.current && !diffWorkspace(base.current,latest.current).length && !pending.current) void load();},3000);
+    const poll=setInterval(()=>{if (document.visibilityState !== 'hidden' && navigator.onLine && base.current && !diffWorkspace(base.current,latest.current).length && !pending.current) void load();},30000);
     const beforeUnload=(event:BeforeUnloadEvent)=>{
       if (pending.current || recovery.current || base.current && diffWorkspace(base.current,latest.current).length) {event.preventDefault(); event.returnValue=''; saveDraft();}
     };
     const preserve=()=>{if(base.current && (pending.current || diffWorkspace(base.current,latest.current).length)) saveDraft();};
-    const visibility=()=>{if(document.visibilityState==='hidden') preserve();};
+    const visibility=()=>{if(document.visibilityState==='hidden') preserve();else online();};
     window.addEventListener('pagehide',preserve);
     document.addEventListener('visibilitychange',visibility);
     window.addEventListener('beforeunload',beforeUnload);

@@ -1,3 +1,5 @@
+import { internalWorkPeriod } from './ponto-flow';
+import { todayInSaoPaulo } from './date-utils';
 import { isFilmmaker } from '@/lib/team-functions';
 import { Employee, EventItem, PontoRegistro, Client } from '@/types/database';
 
@@ -243,7 +245,7 @@ export function calculateDailyEmployeeBreakdown(params: {
 
   // Batidas de ponto do funcionário neste dia
   const empPontos = allPontos
-    .filter((p) => p.employee_id === employee.id && p.data_hora.slice(0, 10) === dateIso)
+    .filter((p) => p.employee_id === employee.id && todayInSaoPaulo(new Date(p.data_hora)) === dateIso)
     .sort((a, b) => new Date(a.data_hora).getTime() - new Date(b.data_hora).getTime());
 
   // Ajustes manuais deste dia
@@ -388,22 +390,17 @@ export function calculateDailyEmployeeBreakdown(params: {
     let internalBreakMinutes = 60;
 
     if (empPontos.length > 0) {
-      const punchMinutes = empPontos.map((p) => {
-        const d = new Date(p.data_hora);
-        return d.getHours() * 60 + d.getMinutes();
-      });
-      firstStartMin = Math.min(...punchMinutes);
-      lastEndMin = Math.max(...punchMinutes);
-      if (lastEndMin - firstStartMin <= 6 * 60) {
-        internalBreakMinutes = 15;
-      }
+      const period = internalWorkPeriod(empPontos);
+      firstStartMin = period.start ?? 0;
+      lastEndMin = period.end ?? firstStartMin;
+      internalBreakMinutes = period.breakMinutes;
     } else if (empEvents.length > 0) {
       firstStartMin = Math.min(...empEvents.map((e) => timeToMinutes(e.hora_inicio)));
       lastEndMin = Math.max(...empEvents.map((e) => timeToMinutes(e.hora_fim)));
       internalBreakMinutes = lastEndMin - firstStartMin > 6 * 60 ? 60 : 0;
     }
 
-    const totalWorkedMinutes = Math.max(0, lastEndMin - firstStartMin - internalBreakMinutes);
+    const totalWorkedMinutes = empPontos.length > 0 ? internalWorkPeriod(empPontos).workedMinutes : Math.max(0, lastEndMin - firstStartMin - internalBreakMinutes);
     const hasNightShift = lastEndMin > CLT_2026_RULES.HORARIO_NOTURNO_INICIO;
 
     return {

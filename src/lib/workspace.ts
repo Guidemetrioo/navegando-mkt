@@ -192,7 +192,7 @@ export function validateChanges(value: unknown): asserts value is Change[] {
     }
     if (row.kind === 'pontos') {
       const d = row.data;
-      if (!['entrada','almoco','saida'].includes(String(d.tipo)) || typeof d.latitude !== 'number' || !Number.isFinite(d.latitude) || Math.abs(d.latitude) > 90 || typeof d.longitude !== 'number' || !Number.isFinite(d.longitude) || Math.abs(d.longitude) > 180 || typeof d.precisao_metros !== 'number' || d.precisao_metros <= 0 || typeof d.foto_url !== 'string' || !d.foto_url.startsWith('data:image/')) throw new Error('Ponto exige foto e coordenadas reais com precisão válida.');
+      if (!['entrada','almoco','retorno_almoco','saida'].includes(String(d.tipo)) || typeof d.latitude !== 'number' || !Number.isFinite(d.latitude) || Math.abs(d.latitude) > 90 || typeof d.longitude !== 'number' || !Number.isFinite(d.longitude) || Math.abs(d.longitude) > 180 || typeof d.precisao_metros !== 'number' || d.precisao_metros <= 0 || typeof d.foto_url !== 'string' || !d.foto_url.startsWith('data:image/')) throw new Error('Ponto exige foto e coordenadas reais com precisão válida.');
     }
     if (row.kind === 'deliverables' && (!['captado_raw','em_edicao','aguardando_aprovacao','ajustes_solicitados','aprovado','publicado'].includes(String(row.data.status)) || !String(row.data.titulo || '').trim())) throw new Error('Entregável inválido.');
   }

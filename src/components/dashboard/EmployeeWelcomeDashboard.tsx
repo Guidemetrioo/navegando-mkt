@@ -66,6 +66,7 @@ export function EmployeeWelcomeDashboard() {
 
   const pontoEntrada = myTodayPontos.find((p) => p.tipo === 'entrada') || lastLoginPonto;
   const pontoAlmoco = myTodayPontos.find((p) => p.tipo === 'almoco');
+  const pontoRetorno = myTodayPontos.find((p) => p.tipo === 'retorno_almoco');
   const pontoSaida = myTodayPontos.find((p) => p.tipo === 'saida');
 
   // 5. Checklist Dinâmico por Papel
@@ -173,7 +174,7 @@ export function EmployeeWelcomeDashboard() {
                 : isFilmmaker
                 ? 'Confira seus restaurantes escalados, produza seus takes, registre o ponto com GPS e preencha os relatórios das gravações.'
                 : isInterno
-                ? 'Seu expediente de hoje com tarefas prioritárias e controle de jornada em 3 batidas conforme a configurada pela agência.'
+                ? 'Seu expediente de hoje com tarefas prioritárias e controle de jornada em 4 batidas conforme a configurada pela agência.'
                 : 'Painel executivo com visão geral da agência: ponto da equipe, entregáveis, gravações e métricas.'}
             </p>
           </div>
@@ -331,7 +332,7 @@ export function EmployeeWelcomeDashboard() {
                   Controle de Ponto configurada pela agência — Equipe Interna
                 </h3>
                 <p className="text-[11px] text-zinc-400">
-                  Segunda a Sexta • 8h48/dia (44h semanais sem expediente aos sábados) • 3 batidas diárias obrigatórias
+                  Segunda a Sexta • 8h48/dia (44h semanais sem expediente aos sábados) • 4 batidas diárias obrigatórias
                 </p>
               </div>
             </div>
@@ -342,7 +343,7 @@ export function EmployeeWelcomeDashboard() {
             </div>
           </div>
 
-          {/* As 3 Batidas Obrigatórias */}
+          {/* As 4 Batidas Obrigatórias */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* 1ª Batida: Entrada */}
             <div className="p-3 rounded-2xl bg-[var(--ui-raised)] border border-emerald-500/30 flex items-center justify-between">
@@ -396,13 +397,19 @@ export function EmployeeWelcomeDashboard() {
               )}
             </div>
 
-            {/* 3ª Batida: Saída */}
+            {/* Volta do almoço */}
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-3">
+              <div><span className="text-xs font-semibold">Volta do almoço</span><p className="text-xs text-zinc-400">{pontoRetorno ? new Date(pontoRetorno.data_hora).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Ainda não registrada'}</p></div>
+              <button type="button" disabled={Boolean(pontoRetorno)} onClick={() => openPontoModal(undefined, undefined, 'retorno_almoco')} className="min-h-11 rounded-xl px-3 py-2 text-xs font-bold text-sky-300 disabled:opacity-50">{pontoRetorno ? 'Registrado' : 'Registrar volta'}</button>
+            </div>
+
+            {/* 4ª Batida: Saída */}
             <div className={`p-3 rounded-2xl border flex items-center justify-between ${
               pontoSaida ? 'bg-[var(--ui-raised)] border-rose-500/30' : 'bg-[var(--ui-raised)] border-[var(--ui-border)]'
             }`}>
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-xs">
-                  3ª
+                  4ª
                 </div>
                 <div>
                   <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Saída do Expediente</span>
@@ -801,7 +808,7 @@ export function EmployeeWelcomeDashboard() {
                       { id: 'registro_almoco', text: 'Registrar a 2ª batida de ponto (Intervalo de Almoço CLT)' },
                       { id: 'execucao_prioridades', text: 'Finalizar e enviar entregas do cronograma semanal' },
                       { id: 'alinhamento_time', text: 'Alinhar dúvidas com a gerência pelo canal interno' },
-                      { id: 'registro_saida', text: 'Registrar a 3ª batida de ponto (Saída do Expediente CLT)' },
+                      { id: 'registro_saida', text: 'Registrar a 4ª batida de ponto (Saída do Expediente CLT)' },
                     ]
                 ).map((item) => (
                   <div
@@ -869,7 +876,7 @@ export function EmployeeWelcomeDashboard() {
               {isInterno ? 'Ponto CLT 2026' : 'Ponto & GPS'}
             </div>
             <div className="text-[10px] text-zinc-400">
-              {isInterno ? '3 batidas diárias' : 'Comprovantes no local'}
+              {isInterno ? '4 batidas diárias' : 'Comprovantes no local'}
             </div>
           </button>
 

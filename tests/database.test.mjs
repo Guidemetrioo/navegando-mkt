@@ -144,13 +144,16 @@ test('database migrations, authorization and atomic commits',async(t)=>{
   await t.test('attendance evidence cannot be edited or deleted',async()=>{await as('owner');await assert.rejects(commit([change('pontos','p-real',null,1)]),/pessoal/);});
   await t.test('other employees cannot read a coworker attendance',async()=>{await as('model');assert(!(await snapshot()).records.some(r=>r.id==='p-real'));});
   await t.test('managers can audit the team attendance',async()=>{await as('manager');assert((await snapshot()).records.some(r=>r.id==='p-real'));});
-  await t.test('internal routine requires entry, interval and exit in order without duplicate punches',async()=>{
+  await t.test('internal routine requires entry, lunch departure, lunch return and exit without duplicates',async()=>{
     await db.exec('reset role');await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['ponto-evidencias',`${actors.internal}/proof.jpg`]);await as('internal');
     const evidence={employee_id:'usr-carol',tipo:'saida',foto_url:`private:ponto-evidencias/${actors.internal}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8};
     await assert.rejects(commit([change('pontos','out-before-entry',evidence)]),/entrada/);
     await commit([change('pontos','internal-entry',{...evidence,tipo:'entrada'})]);
     await assert.rejects(commit([change('pontos','out-before-lunch',evidence)]),/intervalo/);
     await commit([change('pontos','internal-lunch',{...evidence,tipo:'almoco'})]);
+    await assert.rejects(commit([change('pontos','out-before-return',evidence)]),/volta do almoço/);
+    await commit([change('pontos','internal-return',{...evidence,tipo:'retorno_almoco'})]);
+    await assert.rejects(commit([change('pontos','duplicate-return',{...evidence,tipo:'retorno_almoco'})]),/registrado hoje/);
     await commit([change('pontos','internal-out',evidence)]);
     await assert.rejects(commit([change('pontos','duplicate-out',evidence)]),/registrado hoje/);
   });
@@ -173,6 +176,14 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     await assert.rejects(commit([change('salarios','usr-victor',{employee_id:'usr-victor',valor_base:999})]),/gestão/);
   });
   await t.test('direct RPC cannot omit mandatory event fields',async()=>{await as('owner');await assert.rejects(commit([change('events','missing',{client_id:'c-real',hora_inicio:'09:00',hora_fim:'12:00',assigned_employee_ids:[]})]),/obrigatórios/);});
+  await t.test('lightweight token is stable for unchanged data, scoped by identity and changes after a write',async()=>{
+    await as('owner');
+    const token=async()=> (await db.query('select public.agency_workspace_change_token() as token')).rows[0].token;
+    const first=await token();assert.equal(first,await token());
+    await commit([change('clients','token-change',{nome:'Token test'})]);
+    assert.notEqual(first,await token());
+    const ownerToken=await token();await as('model');assert.notEqual(ownerToken,await token());
+  });
   await t.test('deactivating an account revokes access even with an existing session',async()=>{await db.exec('reset role');await db.query('update public.agency_members set active=false where employee_id=$1',['usr-isa']);await as('model');await assert.rejects(snapshot,/vinculada/);});
   await t.test('every successful business mutation has a protected audit record',async()=>{await db.exec('reset role');const {rows}=await db.query('select count(*)::integer as count from public.agency_audit');assert(rows[0].count>=6);await as('film');await assert.rejects(db.query('select * from public.agency_audit'),/permission denied/);});
   await t.test('audit RPC denies staff and returns only metadata to management',async()=>{await as('film');await assert.rejects(db.query('select public.agency_audit_page()'),/gestão/);await as('manager');const {rows}=await db.query('select public.agency_audit_page() as result');assert(rows[0].result.length>0);assert.equal(rows[0].result[0].before_data,undefined);});

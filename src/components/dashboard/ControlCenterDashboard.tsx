@@ -1,4 +1,5 @@
 'use client';
+import { PONTO_LABELS } from '@/lib/ponto-flow';
 
 import { useAgenda } from '@/context/AgendaContext';
 import { todayInSaoPaulo } from '@/lib/date-utils';
@@ -37,7 +38,7 @@ export function ControlCenterDashboard() {
   const employeeName = (id: string) => employees.find(e => e.id === id)?.nome || 'Colaborador';
   const dateLabel = new Date(`${today}T12:00:00-03:00`).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: 'long' });
   const activities = [
-    ...pontos.slice().sort((a,b) => b.data_hora.localeCompare(a.data_hora)).slice(0,3).map(p => ({ id: `p-${p.id}`, title: `Ponto de ${p.tipo === 'almoco' ? 'intervalo' : p.tipo} registrado`, sub: employeeName(p.employee_id), at: p.data_hora, view: 'ponto' as const, kind: 'point' })),
+    ...pontos.slice().sort((a,b) => b.data_hora.localeCompare(a.data_hora)).slice(0,3).map(p => ({ id: `p-${p.id}`, title: `Ponto de ${PONTO_LABELS[p.tipo].toLowerCase()} registrado`, sub: employeeName(p.employee_id), at: p.data_hora, view: 'ponto' as const, kind: 'point' })),
     ...allDespesasGravacao.slice().sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0,3).map(d => ({ id: `d-${d.id}`, title: d.status === 'pendente' ? 'Reembolso para análise' : 'Solicitação de reembolso', sub: `${d.employee_nome} · ${money(d.valor)}`, at: d.created_at, view: 'reembolsos' as const, kind: 'expense' })),
     ...visibleEvents.filter(e => e.relatorio_filmmaker?.preenchido && e.relatorio_filmmaker.preenchido_em).map(e => ({ id: `r-${e.id}`, title: 'Relatório de gravação enviado', sub: clientName(e.client_id), at: e.relatorio_filmmaker!.preenchido_em!, view: 'relatorios' as const, kind: 'report' })),
   ].filter(a => canUserAccessView(member.funcao, a.view)).sort((a,b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0,4);

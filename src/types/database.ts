@@ -9,7 +9,7 @@ export interface Employee {
   nome: string;
   cor: number; // HSL Hue
   funcao?: TeamRole; // 'dono' | 'gerente' | 'filmmaker' | 'modelo' | 'interno'
-  regime?: WorkRegime; // 'interno' (segunda a sexta, 3 batidas CLT) ou 'externo' (campo nos restaurantes)
+  regime?: WorkRegime; // 'interno' (segunda a sexta, 4 batidas CLT) ou 'externo' (campo nos restaurantes)
   cargo_detalhado?: string;
   username?: string;
   funcoes_producao?: ('filmmaker' | 'apresentacao')[];
@@ -48,7 +48,7 @@ export interface Client {
 // TIPOS: PONTO ELETRÔNICO & GEOLOCALIZAÇÃO
 // ==========================================
 
-export type PontoTipo = 'entrada' | 'almoco' | 'saida';
+export type PontoTipo = 'entrada' | 'almoco' | 'retorno_almoco' | 'saida';
 export type PontoStatus = 'no_local' | 'fora_do_raio' | 'manual';
 
 export interface PontoRegistro {
@@ -56,7 +56,8 @@ export interface PontoRegistro {
   employee_id: string;
   event_id?: string | null;
   client_id?: string | null;
-  tipo: PontoTipo; // 'entrada' | 'almoco' | 'saida'
+  fluxo_versao?: 2; // Quatro batidas em jornadas iniciadas com o novo fluxo.
+  tipo: PontoTipo; // 'entrada' | 'almoco' | 'retorno_almoco' | 'saida'
   data_hora: string; // ISO 8601 string com data e hora exatas
   foto_url: string; // Data URL Base64 ou URL da foto capturada
   latitude: number;

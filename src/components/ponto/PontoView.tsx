@@ -1,4 +1,5 @@
 'use client';
+import { PontoTypeBadge } from './PontoTypeBadge';
 import { IS_DEMO } from '@/lib/app-mode';
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -386,7 +387,8 @@ export function PontoView() {
           >
             <option value="all">Todas as batidas</option>
             <option value="entrada">Apenas Entradas</option>
-            <option value="almoco">Apenas Almoço</option>
+            <option value="almoco">Saída para almoço</option>
+            <option value="retorno_almoco">Volta do almoço</option>
             <option value="saida">Apenas Saídas</option>
           </select>
         </div>
@@ -477,24 +479,7 @@ export function PontoView() {
                     {p.employee ? <EmployeeBadge employee={p.employee} size="md" showRole /> : <span>{p.employee_id}</span>}
                   </div>
 
-                  {p.tipo === 'entrada' && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      Entrada
-                    </span>
-                  )}
-                  {p.tipo === 'almoco' && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                      Almoço
-                    </span>
-                  )}
-                  {p.tipo === 'saida' && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                      Saída
-                    </span>
-                  )}
+                  <PontoTypeBadge tipo={p.tipo} />
                 </div>
 
                 {/* Corpo: Foto e Detalhes */}
@@ -655,24 +640,7 @@ export function PontoView() {
                         <div className="flex items-center gap-1.5">{p.employee ? <EmployeeBadge employee={p.employee} size="sm" showRole /> : <span>{p.employee_id}</span>}</div>
                       </td>
                       <td className="py-2.5 px-4">
-                        {p.tipo === 'entrada' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                            Entrada
-                          </span>
-                        )}
-                        {p.tipo === 'almoco' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                            Almoço
-                          </span>
-                        )}
-                        {p.tipo === 'saida' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                            Saída
-                          </span>
-                        )}
+                        <PontoTypeBadge tipo={p.tipo} />
                       </td>
                       <td className="py-2.5 px-4 text-zinc-300">
                         <div className="font-medium text-foreground">{dateStr}</div>

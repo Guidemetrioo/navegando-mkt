@@ -9,11 +9,13 @@ const defaultSnapshot={member:{user_id:'user-real',employee_id:'staff-real',role
 let snapshot=defaultSnapshot;
 const client={auth:{getUser:async()=>({data:{user},error:authError})},rpc:async(name,args)=>{
   calls.push({name,args});
+  if(name==='agency_workspace_change_token') return {data:versionToken};
   if(name==='agency_workspace_version') return {data:version};
   if(name==='agency_snapshot') return {data:snapshot,error:snapshotError};
   if(name==='agency_request_result') return {data:null};
   return {data:commitError?null:snapshot,error:commitError};
 },storage:{from:()=>({upload:async()=>{uploads++;return {};}})}};
+let versionToken=null;
 const original=Module._load;
 Module._load=function(name,...rest){
   if(name==='@/lib/supabase/server') return {createClient:async()=>client};
@@ -57,4 +59,25 @@ test('GET /api/workspace scopes filmmakers and models to their own employee and 
   const evOther=body.records.find(x=>x.kind==='events'&&x.id==='ev-other');
   assert.deepEqual(evOwn.data.assigned_employee_ids,['emp-model','emp-other']);
   assert.deepEqual(evOther.data.assigned_employee_ids,[]);
+});
+
+
+test('unchanged authenticated workspace returns 304 without downloading a full database snapshot',async()=>{
+ reset();versionToken='a'.repeat(32);
+ try {
+  const response=await workspace.GET(new Request('https://agency.test/api/workspace',{headers:{'If-None-Match':'"'+versionToken+'"'}}));
+  assert.equal(response.status,304);
+  assert.equal(await response.text(),'');
+  assert(!calls.some(c=>c.name==='agency_snapshot'));
+  assert.match(response.headers.get('Cache-Control'),/no-store/);
+ } finally {versionToken=null;}
+});
+test('changed workspace returns complete data with a new ETag',async()=>{
+ reset();versionToken='b'.repeat(32);
+ try {
+  const response=await workspace.GET(new Request('https://agency.test/api/workspace',{headers:{'If-None-Match':'"old"'}}));
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('ETag'),'"'+versionToken+'"');
+  assert(calls.some(c=>c.name==='agency_snapshot'));
+ } finally {versionToken=null;}
 });
