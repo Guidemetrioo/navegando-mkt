@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchJsonWithTimeout, RequestTimeoutError } from '@/lib/request-timeout';
 import { IS_DEMO, HAS_CLOUD_CONFIG } from '@/lib/app-mode';
 import { createClient } from '@/lib/supabase/client';
-import { validateCloudSnapshot, cloudSnapshotChanged, diffWorkspace, emptyWorkspace, mergeWorkspace, workspaceFrom } from '@/lib/workspace';
+import { validateCloudSnapshot, cloudSnapshotChanged, cloudEvidenceChanged, diffWorkspace, emptyWorkspace, mergeWorkspace, workspaceFrom } from '@/lib/workspace';
 import { readPendingDrafts, archivePendingDrafts, makePendingDraft } from '@/lib/pending-drafts';
 import type { Change, CloudSnapshot, Member, Workspace } from '@/lib/workspace';
 
@@ -47,7 +48,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
     const observed=latest.current;
     const previous=base.current;
     try {
-      const response=await fetch('/api/workspace',{cache:'no-store',headers:base.current && changeToken.current ? {'If-None-Match':changeToken.current} : {}});
+      const {response,data:result}=await fetchJsonWithTimeout('/api/workspace',{cache:'no-store',headers:base.current && changeToken.current ? {'If-None-Match':changeToken.current} : {}});
       if (version!==epoch.current) return;
       if (response.status===304 && base.current) {
         const dirty=Boolean(pending.current || diffWorkspace(base.current,latest.current).length);
@@ -56,7 +57,6 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
         if (dirty) setTick(t=>t+1);
         return;
       }
-      const result=await response.json();
       if (version!==epoch.current) return;
       if (response.status===401 || response.status===403) {
         if (previous && diffWorkspace(previous,latest.current).length) saveDraft();
@@ -71,11 +71,12 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       const sameUser=previous?.member.user_id===snapshot.member.user_id;
       if(previous && !sameUser) {saveDraft();pending.current=null;recovery.current=null;}
       const remoteChanged=cloudSnapshotChanged(previous,snapshot);
+      const evidenceChanged=cloudEvidenceChanged(previous,snapshot);
       base.current=snapshot;
       const next=sameUser ? mergeWorkspace(observed,latest.current,remote) : remote;
       const pendingChanges=diffWorkspace(snapshot,next).length;
       latest.current=next;
-      if (remoteChanged || pendingChanges>0) {
+      if (remoteChanged || evidenceChanged || pendingChanges>0) {
         apply(next,snapshot.member);
       }
       if (!sameUser) {
@@ -84,7 +85,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       }
       setStatus(pendingChanges ? 'pending' : 'saved'); setMessage(''); if(remoteChanged || pendingChanges>0) setTick(t=>t+1);
     } catch (error) {
-      setStatus('error'); setMessage(error instanceof Error ? error.message : 'Falha de conexão.');
+      if (version===epoch.current) { setStatus('error'); setMessage(error instanceof Error ? error.message : 'Falha de conexão.'); }
     } finally { loading.current=false; if(refreshRequested.current){refreshRequested.current=false;queueMicrotask(()=>{void load();});} }
   },[apply,saveDraft]);
   const flush = useCallback(async()=>{
@@ -105,8 +106,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
     busy.current=true; setStatus('pending'); saveDraft();
     const version=epoch.current;
     try {
-      const response=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:batch.requestId,changes:batch.changes})});
-      const result=await response.json();
+      const {response,data:result}=await fetchJsonWithTimeout('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:batch.requestId,changes:batch.changes})});
       if (version!==epoch.current) return;
       if (!response.ok) {
         if(response.status===401) {
@@ -127,8 +127,8 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       if (!remaining) { const key=draftKey(); if (key) try {localStorage.removeItem(key);} catch { /* The server has confirmed the commit. */ } }
       else saveDraft();
       setTick(t=>t+1);
-    } catch {
-      if (version===epoch.current) { paused.current=true; setStatus('error'); setMessage('Sem confirmação do servidor. A operação segue pendente; confira os avisos de armazenamento e tente novamente sem duplicar o cadastro.'); saveDraft(); }
+    } catch (error) {
+      if (version===epoch.current) { paused.current=true; setStatus('error'); setMessage(error instanceof RequestTimeoutError ? 'O servidor demorou para confirmar. Seu rascunho foi preservado; use Tentar novamente para conferir a mesma operação, sem duplicar o cadastro.' : 'Sem confirmação do servidor. A operação segue pendente; confira os avisos de armazenamento e tente novamente sem duplicar o cadastro.'); saveDraft(); }
     } finally { busy.current=false; if(refreshRequested.current){refreshRequested.current=false;queueMicrotask(()=>{void load();});} }
   },[apply,saveDraft,load,draftSlot]);
   useEffect(()=>{
@@ -166,7 +166,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
     const timer=setTimeout(()=>{void flush();},350);
     return ()=>clearTimeout(timer);
   },[data,tick,flush,saveDraft]);
-  const retry=()=>{paused.current=false; if (base.current) void flush(); else void load();};
+  const retry=()=>{paused.current=false; if (base.current && (pending.current || diffWorkspace(base.current,latest.current).length)) void flush(); else { if(!base.current) setStatus('loading'); void load(); }};
   const exportDraft=()=>{
     let value:unknown={data:latest.current,request:pending.current};
     if (recovery.current) try {value=JSON.parse(recovery.current);} catch {value={raw:recovery.current};}

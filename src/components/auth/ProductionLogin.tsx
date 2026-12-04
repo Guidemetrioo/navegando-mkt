@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { withRequestTimeout } from '@/lib/request-timeout';
+import { recoveryErrorMessage } from '@/lib/auth-messages';
 import { createClient } from '@/lib/supabase/client';
 import { HAS_CLOUD_CONFIG } from '@/lib/app-mode';
 import { NavegandoLogo } from '@/components/brand/NavegandoLogo';
@@ -9,9 +11,11 @@ import { DesignSelector } from '@/components/design/DesignSelector';
 export function ProductionLogin({
   loading = false,
   feedback = '',
+  onRetry,
 }: {
   loading?: boolean;
   feedback?: string;
+  onRetry?: () => void;
 }) {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -26,12 +30,12 @@ export function ProductionLogin({
     setBusy(true);
     setNotice('');
     try {
-      const { error } = await createClient().auth.signInWithPassword({ email: rawLogin, password });
+      const { error } = await withRequestTimeout(() => createClient().auth.signInWithPassword({ email: rawLogin, password }));
       if (error) {
         setNotice('Não foi possível entrar. Confira seu e-mail e sua senha cadastrados.');
         return;
       }
-      await fetch('/api/auth/team-session', { method: 'DELETE' }).catch(() => {});
+      await withRequestTimeout(signal => fetch('/api/auth/team-session', { method: 'DELETE', signal }), 10000).catch(() => {});
       window.location.reload();
     } catch {
       setNotice('Não foi possível conectar. Tente novamente.');
@@ -48,16 +52,16 @@ export function ProductionLogin({
     }
     setBusy(true);
     try {
-      const { error } = await createClient().auth.resetPasswordForEmail(rawLogin, {
+      const { error } = await withRequestTimeout(() => createClient().auth.resetPasswordForEmail(rawLogin, {
         redirectTo: `${window.location.origin}/auth/callback?next=/account/password`,
-      });
+      }));
       setNotice(
         error
-          ? 'Não foi possível solicitar a recuperação agora.'
+          ? recoveryErrorMessage(error)
           : 'Se o e-mail estiver cadastrado, você receberá as instruções de acesso.'
       );
-    } catch {
-      setNotice('Falha de conexão. Tente novamente.');
+    } catch (error) {
+      setNotice(recoveryErrorMessage(error instanceof Error ? error : undefined));
     } finally {
       setBusy(false);
     }
@@ -71,6 +75,7 @@ export function ProductionLogin({
       </header>
 
       <main className="w-full max-w-md mx-auto my-auto glass-card rounded-2xl p-6 sm:p-8">
+        {feedback && !loading && onRetry && <button type="button" onClick={onRetry} className="mb-4 min-h-11 rounded-xl border border-[var(--ui-border)] px-4 text-sm text-[var(--ui-accent)]">Tentar carregar novamente</button>}
         <p className="text-xs text-[var(--ui-accent)] font-semibold mb-3">
           NAVEGANDO · ACESSO DA EQUIPE
         </p>

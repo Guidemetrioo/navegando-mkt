@@ -128,6 +128,15 @@ export function cloudSnapshotChanged(before: CloudSnapshot | null, after: CloudS
   return JSON.stringify(normalized(before)) !== JSON.stringify(normalized(after));
 }
 
+/** Signed URLs are presentation state; refreshing them must not become a database write. */
+export function cloudEvidenceChanged(before: CloudSnapshot | null, after: CloudSnapshot): boolean {
+  if (!before) return true;
+  const links = (snapshot: CloudSnapshot) => snapshot.records
+    .filter(row => row.kind === 'pontos' && typeof row.data.photo_storage_path === 'string')
+    .map(row => [row.id, row.data.photo_storage_path, row.data.foto_url]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
+  return JSON.stringify(links(before)) !== JSON.stringify(links(after));
+}
+
 export function diffWorkspace(base: CloudSnapshot, local: Workspace): Change[] {
   const changes: Change[] = [];
   for (const kind of ENTITY_KEYS) {

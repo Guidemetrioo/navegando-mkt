@@ -46,6 +46,7 @@ function AgendaMainContent() {
     isDataSaved,
     syncStatus,
     syncMessage,
+    retrySync,
     userRole,
     employees,
     loggedEmployeeId,
@@ -118,7 +119,7 @@ function AgendaMainContent() {
 
   // Se não estiver autenticado, exige o Ponto Eletrônico de Entrada com Foto e GPS
   if (!isAuthenticated) {
-    return IS_DEMO ? <LoginCheckInView /> : <ProductionLogin loading={syncStatus==='loading'} feedback={syncMessage} />;
+    return IS_DEMO ? <LoginCheckInView /> : <ProductionLogin loading={syncStatus==='loading'} feedback={syncMessage} onRetry={retrySync} />;
   }
 
   const isCalendarView =
