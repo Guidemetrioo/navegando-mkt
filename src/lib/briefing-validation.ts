@@ -67,3 +67,19 @@ export function getEventBriefingAdjustment(
     at: ev.briefing_ajuste_em || null,
   };
 }
+
+export function getEventBriefingEditor(
+  ev: Partial<EventItem>,
+  mode: BriefingCategoryMode
+): { by: string | null; at: string | null } {
+  if (mode === 'edicao') {
+    return {
+      by: ev.briefing_edicao_editado_por?.trim() || null,
+      at: ev.briefing_edicao_editado_em || null,
+    };
+  }
+  return {
+    by: ev.briefing_editado_por?.trim() || null,
+    at: ev.briefing_editado_em || null,
+  };
+}

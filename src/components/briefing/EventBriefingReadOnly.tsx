@@ -21,6 +21,7 @@ import type { BriefingCategoryMode } from '@/lib/briefing-document';
 import {
   getEventBriefingAdjustment,
   getEventBriefingApprover,
+  getEventBriefingEditor,
   isBriefingValidator,
   isEventBriefingApproved,
 } from '@/lib/briefing-validation';
@@ -140,6 +141,7 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
       }));
 
     const hadPendingAdjustment = Boolean(event.briefing_edicao_ajuste_solicitado && raw);
+    const editorName = currentMember?.nome?.trim() || null;
 
     try {
       const res = saveEvent(
@@ -147,6 +149,12 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
           ...event,
           briefing_edicao: raw || null,
           briefing_edicao_videos: cleanedVideos,
+          ...(editorName
+            ? {
+                briefing_edicao_editado_por: editorName,
+                briefing_edicao_editado_em: new Date().toISOString(),
+              }
+            : {}),
           ...(hadPendingAdjustment
             ? {
                 briefing_edicao_aprovado: false,
@@ -272,6 +280,7 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
     const approved = isEventBriefingApproved(event, mode);
     const approver = getEventBriefingApprover(event, mode);
     const adjustment = getEventBriefingAdjustment(event, mode);
+    const editor = getEventBriefingEditor(event, mode);
     const isPanelOpen = adjustModeOpen === mode;
 
     return (
@@ -288,6 +297,12 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/50">
                 <Pencil className="w-3 h-3" />
                 <span>Ajuste Solicitado</span>
+              </span>
+            )}
+            {editor.by && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--ui-surface)] text-zinc-300 border border-[var(--ui-border)]">
+                <Pencil className="w-3 h-3 text-[var(--ui-accent)]" />
+                <span>Editado por {editor.by}</span>
               </span>
             )}
           </div>

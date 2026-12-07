@@ -121,6 +121,8 @@ export interface EventItem {
   briefing_aprovado?: boolean | null; // Exclusivo: aprovado/validado por Gabriela ou Larissa
   briefing_aprovado_por?: string | null;
   briefing_aprovado_em?: string | null;
+  briefing_editado_por?: string | null;
+  briefing_editado_em?: string | null;
   briefing_ajuste_solicitado?: boolean | null;
   briefing_ajuste_texto?: string | null;
   briefing_ajuste_por?: string | null;
@@ -128,6 +130,8 @@ export interface EventItem {
   briefing_edicao_videos?: { titulo: string; formato: string; roteiro: string; refRotulo: 'Referência' | 'Exemplo'; refUrl: string; modeloEditoraId?: string; aprovado?: boolean; aprovadoPor?: string; aprovadoEm?: string; refsExtras?: { rotulo: 'Referência' | 'Exemplo'; url: string }[] }[];
   briefing_edicao?: string | null; // Briefing de edição separado por vídeo para as modelos responsáveis pela edição
   briefing_edicao_aprovado?: boolean | null; // Exclusivo: briefing de edição aprovado/validado por Gabriela ou Larissa
+  briefing_edicao_editado_por?: string | null;
+  briefing_edicao_editado_em?: string | null;
   briefing_edicao_ajuste_solicitado?: boolean | null;
   briefing_edicao_ajuste_texto?: string | null;
   briefing_edicao_ajuste_por?: string | null;

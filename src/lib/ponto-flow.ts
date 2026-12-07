@@ -30,9 +30,7 @@ export function nextPonto(
   const entry = records.find(p => p.tipo === 'entrada');
   // Do not invent a missing lunch return for a shift started before deployment.
   const legacyShift = internal && entry && entry.fluxo_versao !== 2 && !records.some(p => p.tipo === 'retorno_almoco');
-  const sequence = internal
-    ? legacyShift ? ['entrada', 'almoco', 'saida'] as PontoTipo[] : INTERNAL_PONTO_SEQUENCE
-    : ['entrada', 'saida'] as PontoTipo[];
+  const sequence = legacyShift ? ['entrada', 'almoco', 'saida'] as PontoTipo[] : INTERNAL_PONTO_SEQUENCE;
   return sequence.find(tipo => !records.some(p => p.tipo === tipo)) || null;
 }
 

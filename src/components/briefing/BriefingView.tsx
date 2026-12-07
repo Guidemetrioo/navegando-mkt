@@ -61,6 +61,7 @@ import {
   isEventBriefingApproved,
   getEventBriefingApprover,
   getEventBriefingAdjustment,
+  getEventBriefingEditor,
 } from '@/lib/briefing-validation';
 
 export type {
@@ -146,7 +147,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     if (initialMode) setBriefingMode(initialMode);
   }
 
-  const isBaseReadOnly = isViewerOnly || (briefingMode === 'video' ? isModelMember : false);
+  const isBaseReadOnly = isViewerOnly;
   const canApproveBriefing = useMemo(
     () => isBriefingValidator(currentMember, loggedEmployeeId),
     [currentMember, loggedEmployeeId]
@@ -420,22 +421,9 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     [recordingEvents, activeEventId]
   );
 
-  const isAssignedToActiveEvent =
-    !isModelMember ||
-    briefingMode === 'edicao' ||
-    !activeEvent ||
-    isEventAssignedToMember(activeEvent as unknown as Record<string, unknown>, loggedEmployeeId);
-  const isReadOnly = isBaseReadOnly || !isAssignedToActiveEvent;
+  const isReadOnly = isBaseReadOnly;
 
-  const editableRecordingEvents = useMemo(
-    () =>
-      isModelMember && briefingMode !== 'edicao'
-        ? recordingEvents.filter((ev) =>
-            isEventAssignedToMember(ev as unknown as Record<string, unknown>, loggedEmployeeId)
-          )
-        : recordingEvents,
-    [isModelMember, briefingMode, recordingEvents, loggedEmployeeId]
-  );
+  const editableRecordingEvents = recordingEvents;
 
   useEffect(() => {
     if (!activeEventId || isReadOnly || JSON.stringify(videoDrafts) === savedDrafts) return;
@@ -579,6 +567,8 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
     const hadPendingAdjustment = getEventBriefingAdjustment(activeEvent, briefingMode).requested;
     const clearAdjustment = Boolean(hadPendingAdjustment && raw);
+    const editorName = currentMember?.nome?.trim() || null;
+    const editedAtIso = new Date().toISOString();
 
     const updatedEvent: EventItem =
       briefingMode === 'edicao'
@@ -586,6 +576,9 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             ...activeEvent,
             briefing_edicao_videos: mappedVideos,
             briefing_edicao: raw || null,
+            ...(editorName
+              ? { briefing_edicao_editado_por: editorName, briefing_edicao_editado_em: editedAtIso }
+              : {}),
             ...(clearAdjustment
               ? {
                   briefing_edicao_aprovado: false,
@@ -603,6 +596,9 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             ...activeEvent,
             briefing_videos: mappedVideos,
             briefing_gravacao: raw || null,
+            ...(editorName
+              ? { briefing_editado_por: editorName, briefing_editado_em: editedAtIso }
+              : {}),
             ...(clearAdjustment
               ? {
                   briefing_aprovado: false,
@@ -634,8 +630,11 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     const qtd = videoDrafts.length;
     const labelTipo = briefingMode === 'edicao' ? 'Briefing de Edição' : 'Briefing do Vídeo';
     if (clearAdjustment) {
-      toast(`${labelTipo} ajustado! Voltou para Feitos e aguarda validação.`);
-      setStatusMsg(`${labelTipo} reajustado e enviado para validação.`);
+      setStatusFilter('feitos');
+      setActiveEventId(null);
+      setShowPdfPreview(false);
+      toast(`${labelTipo} ajustado! Saiu de Ajustes e foi para Feitos (aguardando validação).`);
+      setStatusMsg(`${labelTipo} reajustado e enviado para Feitos (aguardando validação).`);
     } else if (raw) {
       toast(`${labelTipo} salvo com ${qtd} ${qtd === 1 ? 'vídeo' : 'vídeos'} para ${activeClient?.nome || 'Restaurante'}!`);
       setStatusMsg(`${labelTipo} salvo com sucesso (${qtd} ${qtd === 1 ? 'vídeo' : 'vídeos'}). Status: Feito.`);
@@ -726,18 +725,26 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       refsExtras: video.refsExtras,
     }));
     const raw = serializeDraftsToRaw(combined);
+    const editorName = currentMember?.nome?.trim() || null;
+    const editedAtIso = new Date().toISOString();
     const updatedEvent: EventItem =
       briefingMode === 'edicao'
         ? {
             ...targetEvent,
             briefing_edicao_videos: mappedVideos,
             briefing_edicao: raw || null,
+            ...(editorName
+              ? { briefing_edicao_editado_por: editorName, briefing_edicao_editado_em: editedAtIso }
+              : {}),
             modelo_editora_id: chosenModelId || targetEvent.modelo_editora_id || null,
           }
         : {
             ...targetEvent,
             briefing_videos: mappedVideos,
             briefing_gravacao: raw || null,
+            ...(editorName
+              ? { briefing_editado_por: editorName, briefing_editado_em: editedAtIso }
+              : {}),
           };
 
     const result = saveEvent(updatedEvent, true);
@@ -1064,7 +1071,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     }, 320);
   };
 
-  // Banner informativo quando uma Modelo acessa o Briefing do Vídeo (somente leitura)
+  // Banner informativo quando o perfil é somente visualização (isViewerOnly)
   const renderModelReadOnlyBanner = () => {
     if (!isReadOnly) return null;
     return (
@@ -1072,14 +1079,8 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         <div className="flex items-center gap-2.5">
           <Lock className="w-4 h-4 text-purple-300 shrink-0" />
           <div>
-            <span className="font-extrabold text-purple-100">
-              {!isAssignedToActiveEvent
-                ? 'Somente leitura (você não está escalada nesta gravação):'
-                : 'Modo Visualização no Briefing do Vídeo (Modelo):'}
-            </span>{' '}
-            {!isAssignedToActiveEvent
-              ? 'Todas as modelos podem editar o Briefing de Edição de qualquer restaurante, mesmo sem estarem escaladas.'
-              : 'O Briefing dos Vídeos pode ser alterado por toda a equipe, exceto pelas modelos. Você pode visualizar tudo aqui e editar normalmente na aba Briefing de Edição.'}
+            <span className="font-extrabold text-purple-100">Modo Somente Leitura:</span>{' '}
+            Seu perfil possui acesso apenas para visualização dos briefings.
           </div>
         </div>
         <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-[10px] font-extrabold uppercase tracking-wider text-purple-200">
@@ -1747,6 +1748,13 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                           <span>Edição: {editorModels.map((m) => m.nome).join(', ')}</span>
                         </span>
                       )}
+
+                      {getEventBriefingEditor(ev, briefingMode).by && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--ui-page)] border border-[var(--ui-border)] text-[11px] font-semibold text-zinc-300">
+                          <Pencil className="w-3 h-3 text-[var(--ui-accent)]" />
+                          <span>Editado por {getEventBriefingEditor(ev, briefingMode).by}</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Data e Horário do Compromisso */}
@@ -2023,6 +2031,12 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
                   <Clock className="w-3 h-3" />
                   {briefingMode === 'edicao' ? 'Edição Pendente' : 'Briefing Pendente'}
+                </span>
+              )}
+              {getEventBriefingEditor(activeEvent, briefingMode).by && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--ui-page)] text-zinc-300 border border-[var(--ui-border)]">
+                  <Pencil className="w-3 h-3 text-[var(--ui-accent)]" />
+                  Editado por {getEventBriefingEditor(activeEvent, briefingMode).by}
                 </span>
               )}
             </div>

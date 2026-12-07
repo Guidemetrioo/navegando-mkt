@@ -1828,13 +1828,54 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           if (!canEditBriefing || !existing) {
             return guarded(false, saveEvent)(eventData, allowConflictOverride);
           }
-          // Não-gestores (como modelos) não alteram campos da agenda, apenas briefing.
+          // Não-gestores (videomakers, modelos, criadoras e equipe interna) podem alterar briefings, sem mudar campos da agenda.
           const safePatch: EventItem = {
             ...existing,
-            briefing_gravacao: isModelMember ? existing.briefing_gravacao : eventData.briefing_gravacao,
-            briefing_videos: isModelMember ? existing.briefing_videos : eventData.briefing_videos,
+            briefing_gravacao: eventData.briefing_gravacao,
+            briefing_videos: eventData.briefing_videos,
             briefing_edicao: eventData.briefing_edicao,
             briefing_edicao_videos: eventData.briefing_edicao_videos,
+            briefing_editado_por: eventData.briefing_editado_por ?? existing.briefing_editado_por,
+            briefing_editado_em: eventData.briefing_editado_em ?? existing.briefing_editado_em,
+            briefing_edicao_editado_por: eventData.briefing_edicao_editado_por ?? existing.briefing_edicao_editado_por,
+            briefing_edicao_editado_em: eventData.briefing_edicao_editado_em ?? existing.briefing_edicao_editado_em,
+            briefing_ajuste_solicitado:
+              eventData.briefing_ajuste_solicitado !== undefined
+                ? eventData.briefing_ajuste_solicitado
+                : existing.briefing_ajuste_solicitado,
+            briefing_ajuste_texto:
+              eventData.briefing_ajuste_texto !== undefined
+                ? eventData.briefing_ajuste_texto
+                : existing.briefing_ajuste_texto,
+            briefing_ajuste_por:
+              eventData.briefing_ajuste_por !== undefined
+                ? eventData.briefing_ajuste_por
+                : existing.briefing_ajuste_por,
+            briefing_ajuste_em:
+              eventData.briefing_ajuste_em !== undefined
+                ? eventData.briefing_ajuste_em
+                : existing.briefing_ajuste_em,
+            briefing_edicao_ajuste_solicitado:
+              eventData.briefing_edicao_ajuste_solicitado !== undefined
+                ? eventData.briefing_edicao_ajuste_solicitado
+                : existing.briefing_edicao_ajuste_solicitado,
+            briefing_edicao_ajuste_texto:
+              eventData.briefing_edicao_ajuste_texto !== undefined
+                ? eventData.briefing_edicao_ajuste_texto
+                : existing.briefing_edicao_ajuste_texto,
+            briefing_edicao_ajuste_por:
+              eventData.briefing_edicao_ajuste_por !== undefined
+                ? eventData.briefing_edicao_ajuste_por
+                : existing.briefing_edicao_ajuste_por,
+            briefing_edicao_ajuste_em:
+              eventData.briefing_edicao_ajuste_em !== undefined
+                ? eventData.briefing_edicao_ajuste_em
+                : existing.briefing_edicao_ajuste_em,
+            briefing_aprovado: eventData.briefing_aprovado === false ? false : existing.briefing_aprovado,
+            briefing_aprovado_por: eventData.briefing_aprovado === false ? null : existing.briefing_aprovado_por,
+            briefing_aprovado_em: eventData.briefing_aprovado === false ? null : existing.briefing_aprovado_em,
+            briefing_edicao_aprovado:
+              eventData.briefing_edicao_aprovado === false ? false : existing.briefing_edicao_aprovado,
             modelo_editora_id: isModelMember ? existing.modelo_editora_id : eventData.modelo_editora_id ?? existing.modelo_editora_id,
           };
           return guarded(true, saveEvent)(safePatch, true);

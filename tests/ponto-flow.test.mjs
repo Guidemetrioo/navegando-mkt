@@ -25,7 +25,9 @@ test('suggestion isolates employees, local business dates and external restauran
  assert.equal(nextPonto(employee,[at('saida','18:00:00',{data_hora:'2026-12-04T01:00:00Z'})],now),'entrada');
  const field={...employee,funcao:'filmmaker',regime:'externo'};
  const rows=[at('entrada','09:00:00',{client_id:'rest-1'})];
- assert.equal(nextPonto(field,rows,now,'rest-1'),'saida');
+ assert.equal(nextPonto(field,rows,now,'rest-1'),'almoco');
+ assert.equal(nextPonto(field,[...rows,at('almoco','12:00:00',{client_id:'rest-1'})],now,'rest-1'),'retorno_almoco');
+ assert.equal(nextPonto(field,[...rows,at('almoco','12:00:00',{client_id:'rest-1'}),at('retorno_almoco','13:00:00',{client_id:'rest-1'})],now,'rest-1'),'saida');
  assert.equal(nextPonto(field,rows,now,'rest-2'),'entrada');
  assert.equal(nextPonto(field,[...rows,at('saida','10:00:00',{client_id:'rest-1'})],now,'rest-1'),null);
 });

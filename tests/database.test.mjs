@@ -56,21 +56,26 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     assert.equal(edited.records.find(r=>r.id===unscheduled.id).data.briefing_edicao,'Edicao fora da escala');
   });
 
-  await t.test('unassigned models can save editing briefings without changing hidden teams or reports',async()=>{
+  await t.test('unassigned models and filmmakers can save both video and editing briefings without changing hidden teams or reports',async()=>{
     await as('model');
     const ev=(await snapshot()).records.find(r=>r.id==='e-multi-model');
-    const redacted={...ev.data,assigned_employee_ids:[],briefing_edicao:'Edicao colaborativa',briefing_edicao_videos:[{titulo:'Video',roteiro:'Novo corte'}]};
+    const redacted={...ev.data,assigned_employee_ids:[],briefing_gravacao:'Roteiro pela modelo',briefing_edicao:'Edicao colaborativa',briefing_edicao_videos:[{titulo:'Video',roteiro:'Novo corte'}]};
     delete redacted.modelo_editora_id;
     const result=await commit([change('events',ev.id,redacted,ev.revision)]);
+    assert.equal(result.records.find(r=>r.id===ev.id).data.briefing_gravacao,'Roteiro pela modelo');
     assert.equal(result.records.find(r=>r.id===ev.id).data.briefing_edicao,'Edicao colaborativa');
     await as('owner');const raw=(await snapshot()).records.find(r=>r.id===ev.id);
     assert.deepEqual(raw.data.assigned_employee_ids,['usr-victor','usr-ju','usr-gi']);
     assert.equal(raw.data.modelo_editora_id,'usr-ju');
     await as('model');const latest=(await snapshot()).records.find(r=>r.id===ev.id);
-    for(const patch of [{briefing_gravacao:'Nao permitido'},{briefing_aprovado:true},{status:'realizado'},{assigned_employee_ids:['usr-isa']},{modelo_editora_id:'usr-isa'}])
-      await assert.rejects(commit([change('events',ev.id,{...latest.data,...patch},latest.revision)]),/permissão/);
+    for(const patch of [{briefing_aprovado:true},{status:'realizado'},{assigned_employee_ids:['usr-isa']},{modelo_editora_id:'usr-isa'}])
+      await assert.rejects(commit([change('events',ev.id,{...latest.data,...patch},latest.revision)]),/(permissão|validar)/);
     await assert.rejects(commit([change('events','model-created',{...latest.data})]),/permissão/);
     await assert.rejects(commit([change('events',ev.id,null,latest.revision)]),/permissão/);
+    await as('film');
+    const filmEv=(await snapshot()).records.find(r=>r.id==='e-multi-model');
+    const filmSaved=await commit([change('events',filmEv.id,{...filmEv.data,briefing_gravacao:'Roteiro pelo filmmaker',briefing_edicao:'Edicao pelo filmmaker'},filmEv.revision)]);
+    assert.equal(filmSaved.records.find(r=>r.id===filmEv.id).data.briefing_gravacao,'Roteiro pelo filmmaker');
   });
 
   await t.test('internal editing/social members edit both briefings without changing schedules, and usr-lucas is full read-only',async()=>{
@@ -169,6 +174,15 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     await assert.rejects(commit([change('pontos','duplicate-return',{...evidence,tipo:'retorno_almoco'})]),/registrado hoje/);
     await commit([change('pontos','internal-out',evidence)]);
     await assert.rejects(commit([change('pontos','duplicate-out',evidence)]),/registrado hoje/);
+  });
+  await t.test('external filmmakers and models can register lunch departure and return per restaurant',async()=>{
+    await db.exec('reset role');await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['ponto-evidencias',`${actors.model}/lunch.jpg`]);await as('model');
+    const evidence={employee_id:'usr-isa',client_id:'c-real',foto_url:`private:ponto-evidencias/${actors.model}/lunch.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8};
+    await commit([change('pontos','ext-entry',{...evidence,tipo:'entrada'})]);
+    await assert.rejects(commit([change('pontos','ext-return-before-lunch',{...evidence,tipo:'retorno_almoco'})]),/início do almoço/);
+    await commit([change('pontos','ext-lunch',{...evidence,tipo:'almoco'})]);
+    await commit([change('pontos','ext-return',{...evidence,tipo:'retorno_almoco'})]);
+    await commit([change('pontos','ext-out',{...evidence,tipo:'saida'})]);
   });
   await t.test('reimbursement and its finance entry are centrally visible with staff isolation',async()=>{
     await as('model');

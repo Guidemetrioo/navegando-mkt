@@ -530,8 +530,8 @@ export function PontoModal() {
 
             <fieldset className="min-w-0">
               <legend className="mb-2 text-xs font-semibold text-zinc-300">Tipo de batida</legend>
-              <div className={`grid gap-2 ${internalEmployee ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
-                {(internalEmployee ? INTERNAL_PONTO_SEQUENCE : ['entrada', 'saida'] as PontoTipo[]).map(value => (
+              <div className="grid gap-2 grid-cols-2 sm:grid-cols-4">
+                {INTERNAL_PONTO_SEQUENCE.map(value => (
                   <button key={value} type="button" aria-pressed={!dayCompleted && tipo === value}
                     onClick={() => setManualTipo(value)}
                     className={`min-h-12 rounded-xl border px-2 py-3 text-xs font-semibold transition-colors ${!dayCompleted && tipo === value ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)]/15 text-[var(--ui-accent)]' : 'border-[var(--ui-border)] text-zinc-300 hover:bg-[var(--ui-hover)]'}`}>
