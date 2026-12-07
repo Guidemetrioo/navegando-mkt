@@ -468,7 +468,7 @@ export function RosterView() {
 
                   const incompleteCount = dayEvents.filter((ev) => {
                     const ids = ev.assigned_employee_ids || [];
-                    const hasFm = ids.some((id) => employees.find((e) => e.id === id)?.funcao === 'filmmaker');
+                    const hasFm = ids.some((id) => isFilmmaker(employees.find((e) => e.id === id)));
                     const hasMod = ids.some((id) => {
                       const f = employees.find((e) => e.id === id)?.funcao;
                       return f === 'modelo' || f === 'criadora';
@@ -636,7 +636,7 @@ export function RosterView() {
                               const assignedIds = ev.assigned_employee_ids || [];
                               const selectedFilmmakerId =
                                 assignedIds.find(
-                                  (id) => employees.find((e) => e.id === id)?.funcao === 'filmmaker'
+                                  (id) => isFilmmaker(employees.find((e) => e.id === id))
                                 ) || '';
                               const selectedModeloId =
                                 assignedIds.find((id) => {

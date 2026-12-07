@@ -1,5 +1,6 @@
 'use client';
 
+import { isFilmmaker } from '@/lib/team-functions';
 import React from 'react';
 import { useAgenda } from '@/context/AgendaContext';
 import { parseDateIso, formatTimeClean, WEEKDAYS_SHORT, MONTH_NAMES } from '@/lib/date-utils';
@@ -82,11 +83,11 @@ export function DayDetailModal() {
               <p className="text-xs text-zinc-500 italic">Toda a equipe está escalada neste dia.</p>
             ) : (
               <div className="flex flex-col gap-2">
-                {freeEmployees.some((e) => e.funcao === 'filmmaker') && (
+                {freeEmployees.some((e) => isFilmmaker(e)) && (
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[10px] font-bold text-[#38bdf8] uppercase">Filmmakers:</span>
                     {freeEmployees
-                      .filter((e) => e.funcao === 'filmmaker')
+                      .filter((e) => isFilmmaker(e))
                       .map((emp) => (
                         <EmployeeBadge key={emp.id} employee={emp} size="sm" />
                       ))}

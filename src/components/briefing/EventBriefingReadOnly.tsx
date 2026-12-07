@@ -16,7 +16,14 @@ import {
   downloadBriefingBlob,
   generateBriefingPdfBlob,
 } from './BriefingStandardDocument';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import { AlertCircle, Pencil, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import type { BriefingCategoryMode } from '@/lib/briefing-document';
+import {
+  getEventBriefingAdjustment,
+  getEventBriefingApprover,
+  isBriefingValidator,
+  isEventBriefingApproved,
+} from '@/lib/briefing-validation';
 
 /**
  * Na Agenda (ao clicar no compromisso):
@@ -24,7 +31,10 @@ import { Plus, Save, Trash2 } from 'lucide-react';
  * - Briefing de Edição: único briefing editável diretamente na Agenda.
  */
 export function EventBriefingReadOnly({ event }: { event: EventItem }) {
-  const { clients, loggedEmployeeId, isViewerOnly, saveEvent, toast } = useAgenda();
+  const { clients, employees, loggedEmployeeId, isViewerOnly, saveEvent, toast } = useAgenda();
+  const currentMember = employees.find((e) => e.id === loggedEmployeeId) || null;
+  const canValidateBriefing = isBriefingValidator(currentMember, loggedEmployeeId);
+  const validatorName = currentMember?.nome?.trim() || 'Gabriela / Larissa';
   const clientObj = event.client || clients.find((c) => c.id === event.client_id);
   const canEditEdicao = Boolean(loggedEmployeeId) && !isViewerOnly;
 
@@ -32,6 +42,8 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [renderExportDom, setRenderExportDom] = useState(false);
   const exportContainerRef = useRef<HTMLDivElement>(null);
+  const [adjustModeOpen, setAdjustModeOpen] = useState<BriefingCategoryMode | null>(null);
+  const [adjustText, setAdjustText] = useState('');
 
   const [edicaoDrafts, setEdicaoDrafts] = useState<EditableVideoDraft[]>(() =>
     loadEventBriefingDrafts(event, 'edicao')
@@ -144,6 +156,211 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
     }
   };
 
+  const handleToggleValidate = (mode: BriefingCategoryMode) => {
+    if (!canValidateBriefing || !event.id) return;
+    const currentlyApproved = isEventBriefingApproved(event, mode);
+    const nextApproved = !currentlyApproved;
+    const nowIso = new Date().toISOString();
+    const updated: EventItem =
+      mode === 'edicao'
+        ? {
+            ...event,
+            briefing_edicao_aprovado: nextApproved,
+            briefing_edicao_videos: (event.briefing_edicao_videos || []).map((v) => ({
+              ...v,
+              aprovado: nextApproved,
+              aprovadoPor: nextApproved ? validatorName : undefined,
+              aprovadoEm: nextApproved ? nowIso : undefined,
+            })),
+            ...(nextApproved
+              ? {
+                  briefing_edicao_ajuste_solicitado: false,
+                  briefing_edicao_ajuste_texto: null,
+                  briefing_edicao_ajuste_por: null,
+                  briefing_edicao_ajuste_em: null,
+                }
+              : {}),
+          }
+        : {
+            ...event,
+            briefing_aprovado: nextApproved,
+            briefing_aprovado_por: nextApproved ? validatorName : null,
+            briefing_aprovado_em: nextApproved ? nowIso : null,
+            briefing_videos: (event.briefing_videos || []).map((v) => ({
+              ...v,
+              aprovado: nextApproved,
+              aprovadoPor: nextApproved ? validatorName : undefined,
+              aprovadoEm: nextApproved ? nowIso : undefined,
+            })),
+            ...(nextApproved
+              ? {
+                  briefing_ajuste_solicitado: false,
+                  briefing_ajuste_texto: null,
+                  briefing_ajuste_por: null,
+                  briefing_ajuste_em: null,
+                }
+              : {}),
+          };
+
+    const res = saveEvent(updated, true);
+    if (res.success) {
+      if (nextApproved && adjustModeOpen === mode) {
+        setAdjustModeOpen(null);
+      }
+      toast(
+        nextApproved
+          ? `Briefing validado por ${validatorName}!`
+          : 'Validação removida do briefing.',
+        'success'
+      );
+    }
+  };
+
+  const handleSaveAdjustment = (mode: BriefingCategoryMode) => {
+    if (!canValidateBriefing || !event.id) return;
+    const trimmed = adjustText.trim();
+    if (!trimmed) {
+      toast('Escreva o que precisa ser ajustado antes de salvar.', 'error');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const updated: EventItem =
+      mode === 'edicao'
+        ? {
+            ...event,
+            briefing_edicao_aprovado: false,
+            briefing_edicao_ajuste_solicitado: true,
+            briefing_edicao_ajuste_texto: trimmed,
+            briefing_edicao_ajuste_por: validatorName,
+            briefing_edicao_ajuste_em: nowIso,
+          }
+        : {
+            ...event,
+            briefing_aprovado: false,
+            briefing_aprovado_por: null,
+            briefing_aprovado_em: null,
+            briefing_ajuste_solicitado: true,
+            briefing_ajuste_texto: trimmed,
+            briefing_ajuste_por: validatorName,
+            briefing_ajuste_em: nowIso,
+          };
+
+    const res = saveEvent(updated, true);
+    if (res.success) {
+      setAdjustModeOpen(null);
+      toast(`Ajuste solicitado por ${validatorName}!`, 'success');
+    }
+  };
+
+  const renderValidationSection = (mode: BriefingCategoryMode) => {
+    const approved = isEventBriefingApproved(event, mode);
+    const approver = getEventBriefingApprover(event, mode);
+    const adjustment = getEventBriefingAdjustment(event, mode);
+    const isPanelOpen = adjustModeOpen === mode;
+
+    return (
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {approved && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/50">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{approver ? `Validado • ${approver}` : 'Validado'}</span>
+              </span>
+            )}
+            {!approved && adjustment.requested && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/50">
+                <Pencil className="w-3 h-3" />
+                <span>Ajuste Solicitado</span>
+              </span>
+            )}
+          </div>
+
+          {canValidateBriefing && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleToggleValidate(mode)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
+                  approved
+                    ? 'bg-[#38bdf8] text-black hover:bg-sky-300'
+                    : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/40'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{approved ? 'Validado ✓' : 'Validar Briefing'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (isPanelOpen) {
+                    setAdjustModeOpen(null);
+                  } else {
+                    setAdjustText(adjustment.text);
+                    setAdjustModeOpen(mode);
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
+                  isPanelOpen || adjustment.requested
+                    ? 'bg-amber-500 text-black hover:bg-amber-400'
+                    : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Ajustar</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {canValidateBriefing && isPanelOpen && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/40 p-3 space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-200">
+            <textarea
+              rows={3}
+              autoFocus
+              value={adjustText}
+              onChange={(e) => setAdjustText(e.target.value)}
+              placeholder="Escreva o que precisa ser ajustado..."
+              className="w-full rounded-lg border border-amber-500/40 bg-[var(--ui-surface)] px-3 py-2 text-xs sm:text-sm text-foreground"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdjustModeOpen(null)}
+                className="px-3 py-1.5 rounded-lg border border-[var(--ui-border)] text-xs font-bold text-zinc-300 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSaveAdjustment(mode)}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Salvar Ajuste</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {adjustment.requested && (
+          <div className="rounded-xl bg-amber-500/12 border border-amber-500/45 p-3 flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                Ajuste solicitado{adjustment.by ? ` por ${adjustment.by}` : ''}
+              </p>
+              <p className="text-xs sm:text-sm text-foreground whitespace-pre-wrap break-words">
+                {adjustment.text}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <section aria-label="Consulta e edição de briefing na agenda" className="flex flex-col gap-5 py-2">
       <p className="text-xs text-[var(--ui-muted)]">
@@ -166,6 +383,8 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
           onDownloadPdf={handleDownloadPdf}
           isDownloading={isDownloading}
         />
+
+        {renderValidationSection('video')}
       </div>
 
       {/* Briefing de Edição (editável na Agenda) */}
@@ -176,6 +395,8 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
             {edicaoWritten ? 'Escrito' : 'Não escrito'}
           </span>
         </div>
+
+        {renderValidationSection('edicao')}
 
         <div className="flex flex-col gap-3">
           {edicaoDrafts.map((video, index) => (

@@ -55,7 +55,15 @@ import {
   UserCheck,
   BarChart3,
   ShieldCheck,
+  Pencil,
+  SlidersHorizontal,
 } from 'lucide-react';
+import {
+  isBriefingValidator,
+  isEventBriefingApproved,
+  getEventBriefingApprover,
+  getEventBriefingAdjustment,
+} from '@/lib/briefing-validation';
 
 export type {
   BriefingCategoryMode,
@@ -74,31 +82,7 @@ export {
   serializeDraftsToRaw,
 } from '@/lib/briefing-document';
 
-export function isVictorCordoba(employee?: Employee | null, loggedId?: string | null): boolean {
-  if (loggedId === 'usr-vitinho') return true;
-  if (!employee) return false;
-  const nome = (employee.nome || '').toLowerCase();
-  const user = (employee.username || '').toLowerCase();
-  return (
-    employee.id === 'usr-vitinho' ||
-    user === 'vitinho' ||
-    nome.includes('vitor cordoba') ||
-    nome.includes('victor cordoba')
-  );
-}
-
-export function isEventBriefingApproved(ev: Partial<EventItem>, mode: BriefingCategoryMode): boolean {
-  if (mode === 'edicao') {
-    if (ev.briefing_edicao_aprovado) return true;
-    const vids = ev.briefing_edicao_videos || [];
-    const filled = vids.filter((v) => v.roteiro?.trim() || v.titulo?.trim());
-    return filled.length > 0 && filled.every((v) => Boolean(v.aprovado));
-  }
-  if (ev.briefing_aprovado) return true;
-  const vids = ev.briefing_videos || [];
-  const filled = vids.filter((v) => v.roteiro?.trim() || v.titulo?.trim());
-  return filled.length > 0 && filled.every((v) => Boolean(v.aprovado));
-}
+export { isBriefingValidator, isEventBriefingApproved };
 
 export interface BriefingViewProps {
   initialMode?: BriefingCategoryMode;
@@ -166,9 +150,10 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
   const isBaseReadOnly = isViewerOnly || (briefingMode === 'video' ? isModelMember : false);
   const canApproveBriefing = useMemo(
-    () => isVictorCordoba(currentMember, loggedEmployeeId),
+    () => isBriefingValidator(currentMember, loggedEmployeeId),
     [currentMember, loggedEmployeeId]
   );
+  const validatorDisplayName = currentMember?.nome?.trim() || 'Gabriela / Larissa';
 
   // Modelos responsáveis pela edição dos vídeos
   const modelEmployees = useMemo(
@@ -211,7 +196,8 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   );
 
   // Filtro de busca e status na tela de cards de compromissos
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'pendentes' | 'feitos'>('todos');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'pendentes' | 'feitos' | 'validados' | 'ajustes'>('todos');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewStyle, setViewStyle] = useState<'cards' | 'agenda'>('cards');
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
@@ -232,6 +218,10 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   const videoInputs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const focusVideoId = useRef<string | null>(null);
   const [savedDrafts, setSavedDrafts] = useState('[]');
+  const [adjustPanelOpen, setAdjustPanelOpen] = useState(false);
+  const [adjustDraft, setAdjustDraft] = useState('');
+  const [cardAdjustEventId, setCardAdjustEventId] = useState<string | null>(null);
+  const [cardAdjustDraft, setCardAdjustDraft] = useState('');
 
   useEffect(() => {
     if (focusVideoId.current) {
@@ -292,12 +282,17 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   const counts = useMemo(() => {
     let feitos = 0;
     let pendentes = 0;
+    let validados = 0;
+    let ajustes = 0;
     for (const ev of recordingEvents) {
       if (isEventDoneForMode(ev)) feitos++;
       else pendentes++;
+      const approved = isEventBriefingApproved(ev, briefingMode);
+      if (approved) validados++;
+      else if (getEventBriefingAdjustment(ev, briefingMode).requested) ajustes++;
     }
-    return { total: recordingEvents.length, feitos, pendentes };
-  }, [recordingEvents, isEventDoneForMode]);
+    return { total: recordingEvents.length, feitos, pendentes, validados, ajustes };
+  }, [recordingEvents, isEventDoneForMode, briefingMode]);
 
   // Estatísticas completas de Análise de Performance de Briefings para Gestores
   const managerPerformanceStats = useMemo(() => {
@@ -377,8 +372,12 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   const filteredEvents = useMemo(() => {
     return recordingEvents.filter((ev) => {
       const done = isEventDoneForMode(ev);
+      const approved = isEventBriefingApproved(ev, briefingMode);
+      const hasAdjustment = !approved && getEventBriefingAdjustment(ev, briefingMode).requested;
       if (statusFilter === 'pendentes' && done) return false;
       if (statusFilter === 'feitos' && !done) return false;
+      if (statusFilter === 'validados' && !approved) return false;
+      if (statusFilter === 'ajustes' && !hasAdjustment) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -393,7 +392,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       }
       return true;
     });
-  }, [recordingEvents, statusFilter, searchQuery, clients, isEventDoneForMode, resolveEventEditorModels]);
+  }, [recordingEvents, statusFilter, searchQuery, clients, isEventDoneForMode, resolveEventEditorModels, briefingMode]);
 
   const restaurantEvents = useMemo(() => {
     const groups = new Map<string, EventItem[]>();
@@ -478,23 +477,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     }
     setActiveEventId(ev.id);
     loadDraftsForEventAndMode(ev, targetMode);
-  };
-
-  // Troca entre "Briefing do Vídeo" e "Briefing de Edição" mantendo o restaurante aberto se houver
-  const handleSwitchMode = (nextMode: BriefingCategoryMode) => {
-    if (nextMode === briefingMode) return;
-    if (
-      activeEvent &&
-      !isReadOnly &&
-      JSON.stringify(videoDrafts) !== savedDrafts &&
-      !window.confirm('Existem alterações não salvas neste briefing. Deseja alternar de aba sem salvar?')
-    ) {
-      return;
-    }
-    setBriefingMode(nextMode);
-    if (activeEvent) {
-      loadDraftsForEventAndMode(activeEvent, nextMode);
-    }
   };
 
   // Manipulação da lista de vídeos separados
@@ -784,7 +766,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     );
   };
 
-  // Função exclusiva para Vitor Cordoba: Aprovar / Validar Briefing (muda a borda do card para azul)
+  // Função exclusiva para Gabriela e Larissa: Validar Briefing (muda a borda do card para azul)
   const handleToggleApproveEvent = (ev: EventItem, targetMode: BriefingCategoryMode = briefingMode) => {
     if (!canApproveBriefing) return;
     const currentlyApproved = isEventBriefingApproved(ev, targetMode);
@@ -799,7 +781,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     const updatedDrafts = baseDrafts.map((v) => ({
       ...v,
       aprovado: nextApproved,
-      aprovadoPor: nextApproved ? 'Vitor Cordoba' : undefined,
+      aprovadoPor: nextApproved ? validatorDisplayName : undefined,
       aprovadoEm: nextApproved ? nowIso : undefined,
     }));
 
@@ -824,14 +806,30 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             briefing_edicao_videos: mappedVideos,
             briefing_edicao: raw || ev.briefing_edicao || null,
             briefing_edicao_aprovado: nextApproved,
+            ...(nextApproved
+              ? {
+                  briefing_edicao_ajuste_solicitado: false,
+                  briefing_edicao_ajuste_texto: null,
+                  briefing_edicao_ajuste_por: null,
+                  briefing_edicao_ajuste_em: null,
+                }
+              : {}),
           }
         : {
             ...ev,
             briefing_videos: mappedVideos,
             briefing_gravacao: raw || ev.briefing_gravacao || null,
             briefing_aprovado: nextApproved,
-            briefing_aprovado_por: nextApproved ? 'Vitor Cordoba' : null,
+            briefing_aprovado_por: nextApproved ? validatorDisplayName : null,
             briefing_aprovado_em: nextApproved ? nowIso : null,
+            ...(nextApproved
+              ? {
+                  briefing_ajuste_solicitado: false,
+                  briefing_ajuste_texto: null,
+                  briefing_ajuste_por: null,
+                  briefing_ajuste_em: null,
+                }
+              : {}),
           };
 
     const res = saveEvent(updatedEvent, true);
@@ -839,22 +837,72 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       if (activeEvent?.id === ev.id && targetMode === briefingMode) {
         setVideoDrafts(updatedDrafts);
         setSavedDrafts(JSON.stringify(updatedDrafts));
+        if (nextApproved) {
+          setAdjustPanelOpen(false);
+          setAdjustDraft('');
+        }
       }
       const clientName = (ev.client || clients.find((c) => c.id === ev.client_id))?.nome || 'Restaurante';
       toast(
         nextApproved
-          ? `Briefing de ${clientName} APROVADO e VALIDADO por Vitor Cordoba!`
-          : `Aprovação removida do briefing de ${clientName}.`
+          ? `Briefing de ${clientName} VALIDADO por ${validatorDisplayName}!`
+          : `Validação removida do briefing de ${clientName}.`
       );
       setStatusMsg(
         nextApproved
-          ? 'Briefing validado por Vitor Cordoba! Card destacado com borda azul para toda a equipe.'
+          ? `Briefing validado por ${validatorDisplayName}! Card destacado com borda azul para toda a equipe.`
           : 'Validação removida.'
       );
     }
   };
 
-  // Função exclusiva para Vitor Cordoba: Aprovar um card de vídeo individualmente
+  // Função exclusiva para Gabriela e Larissa: Solicitar ajuste no briefing
+  const saveAdjustmentForEvent = (targetEvent: EventItem, rawText: string) => {
+    if (!canApproveBriefing) return false;
+    const text = rawText.trim();
+    if (!text) {
+      toast('Escreva uma observação do que precisa ser ajustado antes de salvar.', 'error');
+      return false;
+    }
+    const nowIso = new Date().toISOString();
+    const updatedEvent: EventItem =
+      briefingMode === 'edicao'
+        ? {
+            ...targetEvent,
+            briefing_edicao_aprovado: false,
+            briefing_edicao_ajuste_solicitado: true,
+            briefing_edicao_ajuste_texto: text,
+            briefing_edicao_ajuste_por: validatorDisplayName,
+            briefing_edicao_ajuste_em: nowIso,
+          }
+        : {
+            ...targetEvent,
+            briefing_aprovado: false,
+            briefing_aprovado_por: null,
+            briefing_aprovado_em: null,
+            briefing_ajuste_solicitado: true,
+            briefing_ajuste_texto: text,
+            briefing_ajuste_por: validatorDisplayName,
+            briefing_ajuste_em: nowIso,
+          };
+
+    const res = saveEvent(updatedEvent, true);
+    if (res?.success) {
+      toast(`Ajuste solicitado por ${validatorDisplayName}!`, 'success');
+      setStatusMsg(`Ajuste registrado por ${validatorDisplayName} para toda a equipe.`);
+      return true;
+    }
+    return false;
+  };
+
+  const handleSaveAdjustment = () => {
+    if (!activeEvent) return;
+    if (saveAdjustmentForEvent(activeEvent, adjustDraft)) {
+      setAdjustPanelOpen(false);
+    }
+  };
+
+  // Função exclusiva para Gabriela e Larissa: Validar um card de vídeo individualmente
   const handleToggleApproveVideoCard = (videoId: string) => {
     if (!canApproveBriefing || !activeEvent) return;
     const nowIso = new Date().toISOString();
@@ -867,7 +915,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         return {
           ...v,
           aprovado: currentCardApproved,
-          aprovadoPor: currentCardApproved ? v.aprovadoPor || 'Vitor Cordoba' : undefined,
+          aprovadoPor: currentCardApproved ? v.aprovadoPor || validatorDisplayName : undefined,
           aprovadoEm: currentCardApproved ? v.aprovadoEm || nowIso : undefined,
         };
       }
@@ -875,7 +923,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       return {
         ...v,
         aprovado: nextCardApproved,
-        aprovadoPor: nextCardApproved ? 'Vitor Cordoba' : undefined,
+        aprovadoPor: nextCardApproved ? validatorDisplayName : undefined,
         aprovadoEm: nextCardApproved ? nowIso : undefined,
       };
     });
@@ -910,22 +958,38 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             briefing_edicao_videos: mappedVideos,
             briefing_edicao: raw || activeEvent.briefing_edicao || null,
             briefing_edicao_aprovado: allCardsApproved,
+            ...(allCardsApproved
+              ? {
+                  briefing_edicao_ajuste_solicitado: false,
+                  briefing_edicao_ajuste_texto: null,
+                  briefing_edicao_ajuste_por: null,
+                  briefing_edicao_ajuste_em: null,
+                }
+              : {}),
           }
         : {
             ...activeEvent,
             briefing_videos: mappedVideos,
             briefing_gravacao: raw || activeEvent.briefing_gravacao || null,
             briefing_aprovado: allCardsApproved,
-            briefing_aprovado_por: allCardsApproved ? 'Vitor Cordoba' : null,
+            briefing_aprovado_por: allCardsApproved ? validatorDisplayName : null,
             briefing_aprovado_em: allCardsApproved ? nowIso : null,
+            ...(allCardsApproved
+              ? {
+                  briefing_ajuste_solicitado: false,
+                  briefing_ajuste_texto: null,
+                  briefing_ajuste_por: null,
+                  briefing_ajuste_em: null,
+                }
+              : {}),
           };
 
     saveEvent(updatedEvent, true);
     const targetCard = updatedDrafts.find((v) => v.id === videoId);
     toast(
       targetCard?.aprovado
-        ? 'Card do vídeo aprovado por Vitor Cordoba (borda azul validada)!'
-        : 'Aprovação do card removida.'
+        ? `Card do vídeo validado por ${validatorDisplayName} (borda azul validada)!`
+        : 'Validação do card removida.'
     );
   };
 
@@ -1001,70 +1065,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       handleDownloadOrSharePdf('share', true);
     }, 320);
   };
-
-  // Barra de Seleção da Categoria de Briefing (Briefing do Vídeo vs Briefing de Edição)
-  const renderCategorySwitcher = () => (
-    <div className="p-2 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
-        <button
-          type="button"
-          onClick={() => handleSwitchMode('video')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all cursor-pointer border ${
-            briefingMode === 'video'
-              ? 'bg-[var(--ui-accent)]/15 border-[var(--ui-accent)] text-foreground shadow-[0_0_20px_rgba(255,102,0,0.15)]'
-              : 'bg-[var(--ui-page)]/60 border-transparent text-zinc-400 hover:text-foreground hover:bg-[var(--ui-page)]'
-          }`}
-        >
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              briefingMode === 'video'
-                ? 'bg-[var(--ui-accent)] text-white'
-                : 'bg-[var(--ui-surface)] text-zinc-400 border border-[var(--ui-border)]'
-            }`}
-          >
-            <Video className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-extrabold truncate">Briefing do Vídeo (Gravação)</div>
-            <div className="text-[11px] text-zinc-400 truncate">
-              Roteiros por vídeo + Documento para o Cliente visualizar
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSwitchMode('edicao')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all cursor-pointer border ${
-            briefingMode === 'edicao'
-              ? 'bg-purple-500/15 border-purple-400/60 text-foreground shadow-[0_0_20px_rgba(168,85,247,0.15)]'
-              : 'bg-[var(--ui-page)]/60 border-transparent text-zinc-400 hover:text-foreground hover:bg-[var(--ui-page)]'
-          }`}
-        >
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              briefingMode === 'edicao'
-                ? 'bg-purple-500 text-white'
-                : 'bg-[var(--ui-surface)] text-zinc-400 border border-[var(--ui-border)]'
-            }`}
-          >
-            <Scissors className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1.5">
-              <span>Briefing de Edição</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-bold">
-                Modelos Editoras
-              </span>
-            </div>
-            <div className="text-[11px] text-zinc-400 truncate">
-              As modelos podem editar o Briefing de Edição separado por vídeo
-            </div>
-          </div>
-        </button>
-      </div>
-    </div>
-  );
 
   // Banner informativo quando uma Modelo acessa o Briefing do Vídeo (somente leitura)
   const renderModelReadOnlyBanner = () => {
@@ -1350,7 +1350,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   if (!activeEvent) {
     return (
       <div className="space-y-6">
-        {renderCategorySwitcher()}
         {renderModelReadOnlyBanner()}
 
         {/* Cabeçalho e Resumo */}
@@ -1521,40 +1520,50 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
         {/* Barra de Filtros */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] self-start">
+          <div className="relative self-start">
             <button
               type="button"
-              onClick={() => setStatusFilter('todos')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === 'todos'
-                  ? 'bg-[var(--ui-accent)] text-white shadow'
-                  : 'text-zinc-400 hover:text-foreground'
-              }`}
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              aria-expanded={filtersOpen}
+              className="px-3.5 py-2 rounded-xl bg-[var(--ui-surface)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
             >
-              Todos ({counts.total})
+              <span>Filtros</span>
+              <SlidersHorizontal className="w-4 h-4 text-zinc-300" />
+              {statusFilter !== 'todos' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--ui-accent)]/20 text-[var(--ui-accent)] border border-[var(--ui-accent)]/40 capitalize">
+                  {statusFilter}
+                </span>
+              )}
             </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter('pendentes')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === 'pendentes'
-                  ? 'bg-amber-500 text-zinc-950 shadow'
-                  : 'text-zinc-400 hover:text-amber-300'
-              }`}
-            >
-              Pendentes ({counts.pendentes})
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter('feitos')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === 'feitos'
-                  ? 'bg-emerald-500 text-zinc-950 shadow'
-                  : 'text-zinc-400 hover:text-emerald-300'
-              }`}
-            >
-              Feitos ({counts.feitos})
-            </button>
+
+            {filtersOpen && (
+              <div className="absolute left-0 mt-2 w-56 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-2xl p-1.5 z-30 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                {[
+                  { key: 'todos' as const, label: 'Todos', count: counts.total, activeClass: 'bg-[var(--ui-accent)] text-white' },
+                  { key: 'pendentes' as const, label: 'Pendentes', count: counts.pendentes, activeClass: 'bg-amber-500 text-zinc-950' },
+                  { key: 'feitos' as const, label: 'Feitos', count: counts.feitos, activeClass: 'bg-emerald-500 text-zinc-950' },
+                  { key: 'validados' as const, label: 'Validados', count: counts.validados, activeClass: 'bg-[#38bdf8] text-black' },
+                  { key: 'ajustes' as const, label: 'Ajustes', count: counts.ajustes, activeClass: 'bg-amber-500 text-black' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt.key);
+                      setFiltersOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+                      statusFilter === opt.key
+                        ? opt.activeClass
+                        : 'text-zinc-300 hover:bg-[var(--ui-raised)] hover:text-foreground'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span className="text-[11px] opacity-80">({opt.count})</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 justify-end">
@@ -1676,7 +1685,17 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                         {isApproved && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/50 shadow-sm">
                             <ShieldCheck className="w-3.5 h-3.5" />
-                            <span>Validado • Vitor Cordoba</span>
+                            <span>
+                              {getEventBriefingApprover(ev, briefingMode)
+                                ? `Validado • ${getEventBriefingApprover(ev, briefingMode)}`
+                                : 'Validado'}
+                            </span>
+                          </span>
+                        )}
+                        {!isApproved && getEventBriefingAdjustment(ev, briefingMode).requested && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/50 shadow-sm">
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Ajuste Solicitado</span>
                           </span>
                         )}
                         {done ? (
@@ -1783,24 +1802,49 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap self-end sm:self-auto">
-                      {/* Botão exclusivo para Vitor Cordoba: Aprovar Briefing */}
+                      {/* Botões exclusivos para Gabriela e Larissa: Validar Briefing e Ajustar */}
                       {canApproveBriefing && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleApproveEvent(ev, briefingMode);
-                          }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
-                            isApproved
-                              ? 'bg-[#38bdf8] text-black shadow-md shadow-[#38bdf8]/25 hover:bg-sky-300'
-                              : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/40'
-                          }`}
-                          title="Função exclusiva de Vitor Cordoba: Aprovar e validar este briefing (muda a borda para azul)"
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>{isApproved ? 'Aprovado ✓' : 'Aprovar'}</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleApproveEvent(ev, briefingMode);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
+                              isApproved
+                                ? 'bg-[#38bdf8] text-black shadow-md shadow-[#38bdf8]/25 hover:bg-sky-300'
+                                : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/40'
+                            }`}
+                            title="Exclusivo Gabriela e Larissa: Validar este briefing (muda a borda para azul)"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>{isApproved ? 'Validado ✓' : 'Validar'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const isSame = cardAdjustEventId === ev.id;
+                              if (isSame) {
+                                setCardAdjustEventId(null);
+                              } else {
+                                setCardAdjustDraft(getEventBriefingAdjustment(ev, briefingMode).text);
+                                setCardAdjustEventId(ev.id);
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
+                              cardAdjustEventId === ev.id || (!isApproved && getEventBriefingAdjustment(ev, briefingMode).requested)
+                                ? 'bg-amber-500 text-black shadow-md shadow-amber-500/25 hover:bg-amber-400'
+                                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40'
+                            }`}
+                            title="Exclusivo Gabriela e Larissa: Adicionar observação de ajuste"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Ajustar</span>
+                          </button>
+                        </>
                       )}
 
                       {/* Atalho rápido para compartilhar PDF do briefing com o cliente */}
@@ -1835,6 +1879,51 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                       </span>
                     </div>
                   </div>
+
+                  {/* Campo único deslizante para adicionar observação de ajuste no card */}
+                  {canApproveBriefing && cardAdjustEventId === ev.id && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-2 pt-2.5 border-t border-amber-500/30 space-y-2 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                      <textarea
+                        rows={2}
+                        autoFocus
+                        value={cardAdjustDraft}
+                        onChange={(e) => setCardAdjustDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                            e.preventDefault();
+                            if (saveAdjustmentForEvent(ev, cardAdjustDraft)) {
+                              setCardAdjustEventId(null);
+                            }
+                          }
+                        }}
+                        placeholder="Adicionar observação do que precisa ser ajustado..."
+                        className="w-full rounded-xl border border-amber-500/40 bg-[var(--ui-page)] px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCardAdjustEventId(null)}
+                          className="px-2.5 py-1 rounded-lg border border-[var(--ui-border)] text-[11px] font-bold text-zinc-300 hover:bg-[var(--ui-raised)] cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (saveAdjustmentForEvent(ev, cardAdjustDraft)) {
+                              setCardAdjustEventId(null);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-[11px] font-extrabold cursor-pointer"
+                        >
+                          Salvar observação
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -1858,7 +1947,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
   return (
     <div className="space-y-6">
-      {renderCategorySwitcher()}
       {renderModelReadOnlyBanner()}
 
       {/* Barra Superior do Compromisso Selecionado */}
@@ -1899,7 +1987,15 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
               {isCurrentlyApproved && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/50">
                   <ShieldCheck className="w-3 h-3" />
-                  Validado • Vitor Cordoba
+                  {getEventBriefingApprover(activeEvent, briefingMode)
+                    ? `Validado • ${getEventBriefingApprover(activeEvent, briefingMode)}`
+                    : 'Validado'}
+                </span>
+              )}
+              {!isCurrentlyApproved && getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/50">
+                  <Pencil className="w-3 h-3" />
+                  Ajuste Solicitado
                 </span>
               )}
               {isCurrentlyDone ? (
@@ -1928,19 +2024,41 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         {/* Ações Principais do Briefing */}
         <div className="flex flex-wrap items-center gap-2.5">
           {canApproveBriefing && (
-            <button
-              type="button"
-              onClick={() => handleToggleApproveEvent(activeEvent, briefingMode)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
-                isCurrentlyApproved
-                  ? 'bg-[#38bdf8] text-black shadow-lg shadow-[#38bdf8]/30 hover:bg-sky-300'
-                  : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/50'
-              }`}
-              title="Exclusivo Vitor Cordoba: Aprovar e validar todos os cards deste briefing (borda azul)"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>{isCurrentlyApproved ? 'Briefing Aprovado ✓' : 'Aprovar Briefing'}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => handleToggleApproveEvent(activeEvent, briefingMode)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+                  isCurrentlyApproved
+                    ? 'bg-[#38bdf8] text-black shadow-lg shadow-[#38bdf8]/30 hover:bg-sky-300'
+                    : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/50'
+                }`}
+                title="Exclusivo Gabriela e Larissa: Validar todos os cards deste briefing (borda azul)"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>{isCurrentlyApproved ? 'Briefing Validado ✓' : 'Validar Briefing'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !adjustPanelOpen;
+                  if (nextOpen) {
+                    setAdjustDraft(getEventBriefingAdjustment(activeEvent, briefingMode).text);
+                  }
+                  setAdjustPanelOpen(nextOpen);
+                }}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+                  adjustPanelOpen || getEventBriefingAdjustment(activeEvent, briefingMode).requested
+                    ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/25 hover:bg-amber-400'
+                    : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40'
+                }`}
+                title="Exclusivo Gabriela e Larissa: Abrir campo para escrever o que precisa ser ajustado"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Ajustar</span>
+              </button>
+            </>
           )}
 
           <button
@@ -2002,6 +2120,61 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
           )}
         </div>
       </div>
+
+      {/* Campo deslizante para Gabriela / Larissa escreverem o que precisa ser ajustado */}
+      {canApproveBriefing && adjustPanelOpen && (
+        <section className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <Pencil className="w-3.5 h-3.5" />
+              O que precisa ser ajustado neste briefing?
+            </span>
+          </div>
+          <textarea
+            rows={3}
+            autoFocus
+            value={adjustDraft}
+            onChange={(e) => setAdjustDraft(e.target.value)}
+            placeholder="Descreva os ajustes necessários para a equipe corrigir..."
+            className="w-full rounded-xl border border-amber-500/40 bg-[var(--ui-page)] px-3.5 py-2.5 text-sm text-foreground placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAdjustPanelOpen(false)}
+              className="px-3.5 py-2 rounded-xl border border-[var(--ui-border)] text-xs font-bold text-zinc-300 hover:bg-[var(--ui-raised)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveAdjustment}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Salvar Ajuste</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Aviso visível para toda a equipe quando há ajuste solicitado */}
+      {getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
+        <section className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/45 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              Ajuste solicitado
+              {getEventBriefingAdjustment(activeEvent, briefingMode).by
+                ? ` por ${getEventBriefingAdjustment(activeEvent, briefingMode).by}`
+                : ''}
+            </p>
+            <p className="text-sm text-foreground whitespace-pre-wrap break-words">
+              {getEventBriefingAdjustment(activeEvent, briefingMode).text}
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* ===================================================================== */}
       {/* OPÇÃO DE COMPARTILHAR DOCUMENTO PARA O CLIENTE VISUALIZAR (NO VÍDEO)  */}
@@ -2222,7 +2395,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {/* Botão exclusivo para Vitor Cordoba: Aprovar este card de vídeo */}
+                  {/* Botão exclusivo para Gabriela e Larissa: Validar este card de vídeo */}
                   {canApproveBriefing && (
                     <button
                       type="button"
@@ -2232,10 +2405,10 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                           ? 'bg-[#38bdf8] text-black shadow-sm hover:bg-sky-300'
                           : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/40'
                       }`}
-                      title="Exclusivo Vitor Cordoba: Aprovar e validar este card de vídeo (borda azul)"
+                      title="Exclusivo Gabriela e Larissa: Validar este card de vídeo (borda azul)"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>{isCardApproved ? 'Aprovado ✓' : 'Aprovar'}</span>
+                      <span>{isCardApproved ? 'Validado ✓' : 'Validar'}</span>
                     </button>
                   )}
 
