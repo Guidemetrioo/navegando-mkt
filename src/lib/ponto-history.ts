@@ -42,3 +42,12 @@ export function filterPontoHistory(
     return (!filters.startDate || day >= filters.startDate) && (!filters.endDate || day <= filters.endDate);
   }).sort((a, b) => Date.parse(b.data_hora) - Date.parse(a.data_hora) || a.id.localeCompare(b.id));
 }
+
+/** Pagination affects display only; it never removes records from the shared workspace. */
+export function paginatePontoHistory<T>(records: T[], requestedPage: number, pageSize = 25) {
+  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? Math.min(pageSize,100) : 25;
+  const pageCount = Math.max(1,Math.ceil(records.length / size));
+  const page = Math.max(0,Math.min(pageCount-1,Number.isSafeInteger(requestedPage) ? requestedPage : 0));
+  const start = page * size;
+  return { page, pageCount, total:records.length, start, items:records.slice(start,start+size) };
+}

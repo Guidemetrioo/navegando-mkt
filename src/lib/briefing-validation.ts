@@ -1,12 +1,12 @@
 import type { Employee, EventItem } from '@/types/database';
 import type { BriefingCategoryMode } from '@/lib/briefing-document';
 
-const VALIDATOR_IDS = new Set(['usr-gabriela', 'usr-larissa']);
-const VALIDATOR_USERNAMES = new Set(['gabriela', 'larissa']);
+const VALIDATOR_IDS = new Set(['usr-gabriela', 'usr-larissa', 'usr-alexandre']);
+const VALIDATOR_USERNAMES = new Set(['gabriela', 'larissa', 'alexandre', 'ale']);
 
 /**
  * Permissão exclusiva de validação e solicitação de ajuste de briefings:
- * apenas Gabriela e Larissa podem validar ou solicitar ajustes.
+ * apenas Gabriela, Larissa e Alexandre (Alê) podem validar ou solicitar ajustes.
  */
 export function isBriefingValidator(
   employee?: Pick<Employee, 'id' | 'username' | 'nome'> | null,
@@ -18,7 +18,7 @@ export function isBriefingValidator(
   const user = (employee.username || '').trim().toLowerCase();
   if (user && VALIDATOR_USERNAMES.has(user)) return true;
   const nome = (employee.nome || '').trim().toLowerCase();
-  return nome.startsWith('gabriela') || nome.startsWith('larissa');
+  return nome.startsWith('gabriela') || nome.startsWith('larissa') || nome.startsWith('alexandre');
 }
 
 export function isEventBriefingApproved(

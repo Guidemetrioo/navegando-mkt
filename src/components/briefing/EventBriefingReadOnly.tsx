@@ -139,17 +139,33 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
         ...(v.refsExtras?.length ? { refsExtras: v.refsExtras } : {}),
       }));
 
+    const hadPendingAdjustment = Boolean(event.briefing_edicao_ajuste_solicitado && raw);
+
     try {
       const res = saveEvent(
         {
           ...event,
           briefing_edicao: raw || null,
           briefing_edicao_videos: cleanedVideos,
+          ...(hadPendingAdjustment
+            ? {
+                briefing_edicao_aprovado: false,
+                briefing_edicao_ajuste_solicitado: false,
+                briefing_edicao_ajuste_texto: null,
+                briefing_edicao_ajuste_por: null,
+                briefing_edicao_ajuste_em: null,
+              }
+            : {}),
         },
         true
       );
       if (res.success) {
-        toast('Briefing de edição salvo!', 'success');
+        toast(
+          hadPendingAdjustment
+            ? 'Briefing de edição ajustado e enviado para validação!'
+            : 'Briefing de edição salvo!',
+          'success'
+        );
       }
     } catch {
       // Erro já exibido pelo AgendaContext
@@ -464,10 +480,18 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
             <button
               type="button"
               onClick={handleSaveEdicao}
-              className="px-4 py-2 rounded-xl bg-purple-500 hover:bg-purple-600 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer"
+              className={`px-4 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer ${
+                event.briefing_edicao_ajuste_solicitado
+                  ? 'bg-amber-500 hover:bg-amber-400 text-black'
+                  : 'bg-purple-500 hover:bg-purple-600 text-white'
+              }`}
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Salvar Briefing de Edição</span>
+              <span>
+                {event.briefing_edicao_ajuste_solicitado
+                  ? 'Ajustar Briefing de Edição'
+                  : 'Salvar Briefing de Edição'}
+              </span>
             </button>
           </div>
         )}

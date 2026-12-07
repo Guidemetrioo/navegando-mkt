@@ -44,11 +44,9 @@ import {
   FileText,
   AlertCircle,
   Search,
-  ChevronRight,
   Save,
   Eye,
   Scissors,
-  Video,
   Lock,
   Copy,
   Send,
@@ -198,6 +196,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   // Filtro de busca e status na tela de cards de compromissos
   const [statusFilter, setStatusFilter] = useState<'todos' | 'pendentes' | 'feitos' | 'validados' | 'ajustes'>('todos');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [performanceOpen, setPerformanceOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewStyle, setViewStyle] = useState<'cards' | 'agenda'>('cards');
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
@@ -212,7 +211,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   // Compromisso selecionado ao clicar no card do restaurante
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [videoDrafts, setVideoDrafts] = useState<EditableVideoDraft[]>([]);
-  const [videoQuantity, setVideoQuantity] = useState('1');
   const [selectedEditorModelId, setSelectedEditorModelId] = useState<string>('');
   const editorHeading = useRef<HTMLHeadingElement | null>(null);
   const videoInputs = useRef<Record<string, HTMLTextAreaElement | null>>({});
@@ -462,7 +460,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       const defaultModel = resolveEventEditorModel(ev);
       setSelectedEditorModelId(ev.modelo_editora_id || defaultModel?.id || '');
       setVideoDrafts(drafts);
-      setVideoQuantity(String(drafts.length));
       setSavedDrafts(JSON.stringify(drafts));
       setShowPdfPreview(false);
       setStatusMsg('');
@@ -495,7 +492,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     const video = createVideo();
     setVideoDrafts((prev) => {
       const next = [...prev, video];
-      setVideoQuantity(String(next.length));
       return next;
     });
     focusVideoId.current = video.id;
@@ -510,29 +506,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     } else {
       handleAddAnotherVideo();
     }
-  };
-
-  const applyQuantity = () => {
-    if (isReadOnly) return;
-    const quantity = Number(videoQuantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1) {
-      toast('Informe uma quantidade inteira maior que zero.', 'error');
-      return;
-    }
-    if (
-      quantity < videoDrafts.length &&
-      videoDrafts
-        .slice(quantity)
-        .some((video) => video.titulo.trim() || video.roteiro.trim() || video.refUrl.trim() || video.refsExtras?.length)
-    ) {
-      toast('Há vídeos preenchidos nessa redução. Remova os cards desejados individualmente.', 'error');
-      return;
-    }
-    setVideoDrafts((prev) =>
-      quantity <= prev.length
-        ? prev.slice(0, quantity)
-        : [...prev, ...Array.from({ length: quantity - prev.length }, createVideo)]
-    );
   };
 
   const leaveEditor = () => {
@@ -604,22 +577,45 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     const filledVideos = mappedVideos.filter((v) => v.roteiro.trim() || v.titulo.trim());
     const allCardsApproved = filledVideos.length > 0 && filledVideos.every((v) => Boolean(v.aprovado));
 
+    const hadPendingAdjustment = getEventBriefingAdjustment(activeEvent, briefingMode).requested;
+    const clearAdjustment = Boolean(hadPendingAdjustment && raw);
+
     const updatedEvent: EventItem =
       briefingMode === 'edicao'
         ? {
             ...activeEvent,
             briefing_edicao_videos: mappedVideos,
             briefing_edicao: raw || null,
-            ...(canManage
-              ? { briefing_edicao_aprovado: allCardsApproved || Boolean(activeEvent.briefing_edicao_aprovado) }
-              : {}),
+            ...(clearAdjustment
+              ? {
+                  briefing_edicao_aprovado: false,
+                  briefing_edicao_ajuste_solicitado: false,
+                  briefing_edicao_ajuste_texto: null,
+                  briefing_edicao_ajuste_por: null,
+                  briefing_edicao_ajuste_em: null,
+                }
+              : canManage
+                ? { briefing_edicao_aprovado: allCardsApproved || Boolean(activeEvent.briefing_edicao_aprovado) }
+                : {}),
             modelo_editora_id: selectedEditorModelId || activeEvent.modelo_editora_id || null,
           }
         : {
             ...activeEvent,
             briefing_videos: mappedVideos,
             briefing_gravacao: raw || null,
-            briefing_aprovado: allCardsApproved || Boolean(activeEvent.briefing_aprovado),
+            ...(clearAdjustment
+              ? {
+                  briefing_aprovado: false,
+                  briefing_aprovado_por: null,
+                  briefing_aprovado_em: null,
+                  briefing_ajuste_solicitado: false,
+                  briefing_ajuste_texto: null,
+                  briefing_ajuste_por: null,
+                  briefing_ajuste_em: null,
+                }
+              : {
+                  briefing_aprovado: allCardsApproved || Boolean(activeEvent.briefing_aprovado),
+                }),
           };
 
     const result = saveEvent(updatedEvent, true);
@@ -637,7 +633,10 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
     const qtd = videoDrafts.length;
     const labelTipo = briefingMode === 'edicao' ? 'Briefing de Edição' : 'Briefing do Vídeo';
-    if (raw) {
+    if (clearAdjustment) {
+      toast(`${labelTipo} ajustado! Voltou para Feitos e aguarda validação.`);
+      setStatusMsg(`${labelTipo} reajustado e enviado para validação.`);
+    } else if (raw) {
       toast(`${labelTipo} salvo com ${qtd} ${qtd === 1 ? 'vídeo' : 'vídeos'} para ${activeClient?.nome || 'Restaurante'}!`);
       setStatusMsg(`${labelTipo} salvo com sucesso (${qtd} ${qtd === 1 ? 'vídeo' : 'vídeos'}). Status: Feito.`);
     } else {
@@ -755,7 +754,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     setActiveEventId(targetEvent.id);
     setVideoDrafts(combined);
     setSavedDrafts(JSON.stringify(combined));
-    setVideoQuantity(String(combined.length));
     if (chosenModelId) setSelectedEditorModelId(chosenModelId);
     setCreateComposerOpen(false);
 
@@ -1422,8 +1420,86 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         </div>
 
         {/* Barra de Filtros */}
-        {canManage && (
+        <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 xl:flex-row xl:items-center">
+          <div className={`grid w-full min-w-0 grid-cols-2 items-stretch gap-2 xl:w-[34rem] xl:shrink-0 ${canManage ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+          <div className="relative h-11 min-w-0">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              aria-expanded={filtersOpen}
+              className="flex h-11 w-full min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 text-xs font-bold text-zinc-200 transition-colors hover:bg-[var(--ui-raised)] cursor-pointer"
+            >
+              <span>Filtros</span>
+              <SlidersHorizontal className="w-4 h-4 text-zinc-300" />
+              {statusFilter !== 'todos' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--ui-accent)]/20 text-[var(--ui-accent)] border border-[var(--ui-accent)]/40 capitalize">
+                  {statusFilter}
+                </span>
+              )}
+            </button>
+
+            {filtersOpen && (
+              <div className="absolute left-0 mt-2 w-56 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-2xl p-1.5 z-30 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                {[
+                  { key: 'todos' as const, label: 'Todos', count: counts.total, activeClass: 'bg-[var(--ui-accent)] text-white' },
+                  { key: 'pendentes' as const, label: 'Pendentes', count: counts.pendentes, activeClass: 'bg-amber-500 text-zinc-950' },
+                  { key: 'feitos' as const, label: 'Feitos', count: counts.feitos, activeClass: 'bg-emerald-500 text-zinc-950' },
+                  { key: 'validados' as const, label: 'Validados', count: counts.validados, activeClass: 'bg-[#38bdf8] text-black' },
+                  { key: 'ajustes' as const, label: 'Ajustes', count: counts.ajustes, activeClass: 'bg-amber-500 text-black' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt.key);
+                      setFiltersOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+                      statusFilter === opt.key
+                        ? opt.activeClass
+                        : 'text-zinc-300 hover:bg-[var(--ui-raised)] hover:text-foreground'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span className="text-[11px] opacity-80">({opt.count})</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+            {canManage && <button type="button" onClick={() => setPerformanceOpen(value => !value)}
+              aria-expanded={performanceOpen} aria-controls="briefing-performance-panel"
+              className="flex h-11 w-full min-w-0 items-center justify-center whitespace-nowrap rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 text-xs font-bold text-zinc-200 hover:bg-[var(--ui-raised)]">
+              {performanceOpen ? 'Ocultar indicadores' : 'Ver indicadores'}
+            </button>}
+            <div role="group" aria-label="Categorias de briefing" className="contents">
+              <button type="button" aria-pressed={briefingMode === 'video'} onClick={() => { setBriefingMode('video'); setStatusFilter('todos'); setFiltersOpen(false); }}
+                className={`flex h-11 w-full min-w-0 items-center justify-center whitespace-nowrap rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 text-xs font-bold ${briefingMode === 'video' ? 'bg-[var(--ui-accent)]/20 text-[var(--ui-accent)]' : 'text-zinc-400 hover:text-foreground'}`}>Briefing de Vídeo</button>
+              <button type="button" aria-pressed={briefingMode === 'edicao'} onClick={() => { setBriefingMode('edicao'); setStatusFilter('todos'); setFiltersOpen(false); }}
+                className={`flex h-11 w-full min-w-0 items-center justify-center whitespace-nowrap rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 text-xs font-bold ${briefingMode === 'edicao' ? 'bg-purple-500/20 text-purple-300' : 'text-zinc-400 hover:text-foreground'}`}>Briefing de Edição</button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 justify-end">
+            <div className="relative min-w-0 flex-1">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar restaurante, modelo editora, data ou local..."
+                className="h-11 w-full min-w-0 pl-9 pr-3.5 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] text-xs text-foreground focus:outline-none focus:border-[var(--ui-accent)]"
+              />
+            </div>
+            <div className="[&>div]:h-11 [&_button]:h-8"><ViewStyleToggle value={viewStyle} onChange={setViewStyle} /></div>
+          </div>
+        </div>
+
+        {/* Indicadores sob demanda */}
+        {canManage && performanceOpen && (
           <section
+            id="briefing-performance-panel"
             aria-label="Análise de Performance de Briefings"
             className="p-4 sm:p-5 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] space-y-4"
           >
@@ -1517,69 +1593,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             </div>
           </section>
         )}
-
-        {/* Barra de Filtros */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative self-start">
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((prev) => !prev)}
-              aria-expanded={filtersOpen}
-              className="px-3.5 py-2 rounded-xl bg-[var(--ui-surface)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <span>Filtros</span>
-              <SlidersHorizontal className="w-4 h-4 text-zinc-300" />
-              {statusFilter !== 'todos' && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--ui-accent)]/20 text-[var(--ui-accent)] border border-[var(--ui-accent)]/40 capitalize">
-                  {statusFilter}
-                </span>
-              )}
-            </button>
-
-            {filtersOpen && (
-              <div className="absolute left-0 mt-2 w-56 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-2xl p-1.5 z-30 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                {[
-                  { key: 'todos' as const, label: 'Todos', count: counts.total, activeClass: 'bg-[var(--ui-accent)] text-white' },
-                  { key: 'pendentes' as const, label: 'Pendentes', count: counts.pendentes, activeClass: 'bg-amber-500 text-zinc-950' },
-                  { key: 'feitos' as const, label: 'Feitos', count: counts.feitos, activeClass: 'bg-emerald-500 text-zinc-950' },
-                  { key: 'validados' as const, label: 'Validados', count: counts.validados, activeClass: 'bg-[#38bdf8] text-black' },
-                  { key: 'ajustes' as const, label: 'Ajustes', count: counts.ajustes, activeClass: 'bg-amber-500 text-black' },
-                ].map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(opt.key);
-                      setFiltersOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
-                      statusFilter === opt.key
-                        ? opt.activeClass
-                        : 'text-zinc-300 hover:bg-[var(--ui-raised)] hover:text-foreground'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    <span className="text-[11px] opacity-80">({opt.count})</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 justify-end">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar restaurante, modelo editora, data ou local..."
-                className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] text-xs text-foreground focus:outline-none focus:border-[var(--ui-accent)]"
-              />
-            </div>
-            <ViewStyleToggle value={viewStyle} onChange={setViewStyle} />
-          </div>
-        </div>
 
         {/* Grade de Cards OU Visão Alternativa de Agenda */}
         {viewStyle === 'agenda' ? (
@@ -1699,10 +1712,18 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                           </span>
                         )}
                         {done ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>{briefingMode === 'edicao' ? 'Edição Feita' : 'Briefing Feito'}</span>
-                          </span>
+                          <>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{briefingMode === 'edicao' ? 'Edição Feita' : 'Briefing Feito'}</span>
+                            </span>
+                            {!isApproved && !getEventBriefingAdjustment(ev, briefingMode).requested && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-500/10 text-sky-300 border border-sky-400/35">
+                                <Clock className="w-3 h-3" />
+                                <span>Aguardando Validação</span>
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-400 border border-amber-500/30">
                             <Clock className="w-3.5 h-3.5" />
@@ -1863,20 +1884,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                         </button>
                       )}
 
-                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[var(--ui-accent)] group-hover:translate-x-0.5 transition-transform">
-                        <span>
-                          {isReadOnly
-                            ? 'Visualizar Briefing'
-                            : done
-                              ? briefingMode === 'edicao'
-                                ? 'Editar Briefing de Edição'
-                                : 'Editar Vídeos'
-                              : briefingMode === 'edicao'
-                                ? 'Criar Briefing de Edição'
-                                : 'Escrever Briefing'}
-                        </span>
-                        <ChevronRight className="w-4 h-4" />
-                      </span>
+
                     </div>
                   </div>
 
@@ -1999,10 +2007,18 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                 </span>
               )}
               {isCurrentlyDone ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  <CheckCircle2 className="w-3 h-3" />
-                  {briefingMode === 'edicao' ? 'Briefing de Edição Feito' : 'Briefing Feito'}
-                </span>
+                <>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {briefingMode === 'edicao' ? 'Briefing de Edição Feito' : 'Briefing Feito'}
+                  </span>
+                  {!isCurrentlyApproved && !getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-300 border border-sky-400/35">
+                      <Clock className="w-3 h-3" />
+                      Aguardando Validação
+                    </span>
+                  )}
+                </>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
                   <Clock className="w-3 h-3" />
@@ -2095,12 +2111,18 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
               <button
                 type="button"
                 onClick={handleSaveBriefing}
-                aria-label="Salvar briefings"
-                className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                aria-label={getEventBriefingAdjustment(activeEvent, briefingMode).requested ? 'Ajustar Briefing' : 'Salvar briefings'}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  getEventBriefingAdjustment(activeEvent, briefingMode).requested
+                    ? 'bg-amber-500 hover:bg-amber-400 text-black font-extrabold shadow-lg shadow-amber-500/20'
+                    : 'bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-zinc-200'
+                }`}
               >
-                <Save className="w-4 h-4 text-[var(--ui-accent)]" />
+                <Save className={`w-4 h-4 ${getEventBriefingAdjustment(activeEvent, briefingMode).requested ? 'text-black' : 'text-[var(--ui-accent)]'}`} />
                 <span>
-                  {`Salvar (${videoDrafts.length} ${videoDrafts.length === 1 ? 'Vídeo' : 'Vídeos'})`}
+                  {getEventBriefingAdjustment(activeEvent, briefingMode).requested
+                    ? 'Ajustar Briefing'
+                    : `Salvar (${videoDrafts.length} ${videoDrafts.length === 1 ? 'Vídeo' : 'Vídeos'})`}
                 </span>
               </button>
 
@@ -2120,111 +2142,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
           )}
         </div>
       </div>
-
-      {/* Campo deslizante para Gabriela / Larissa escreverem o que precisa ser ajustado */}
-      {canApproveBriefing && adjustPanelOpen && (
-        <section className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-              <Pencil className="w-3.5 h-3.5" />
-              O que precisa ser ajustado neste briefing?
-            </span>
-          </div>
-          <textarea
-            rows={3}
-            autoFocus
-            value={adjustDraft}
-            onChange={(e) => setAdjustDraft(e.target.value)}
-            placeholder="Descreva os ajustes necessários para a equipe corrigir..."
-            className="w-full rounded-xl border border-amber-500/40 bg-[var(--ui-page)] px-3.5 py-2.5 text-sm text-foreground placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
-          />
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setAdjustPanelOpen(false)}
-              className="px-3.5 py-2 rounded-xl border border-[var(--ui-border)] text-xs font-bold text-zinc-300 hover:bg-[var(--ui-raised)] cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveAdjustment}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Salvar Ajuste</span>
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Aviso visível para toda a equipe quando há ajuste solicitado */}
-      {getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
-        <section className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/45 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <div className="space-y-1 min-w-0">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              Ajuste solicitado
-              {getEventBriefingAdjustment(activeEvent, briefingMode).by
-                ? ` por ${getEventBriefingAdjustment(activeEvent, briefingMode).by}`
-                : ''}
-            </p>
-            <p className="text-sm text-foreground whitespace-pre-wrap break-words">
-              {getEventBriefingAdjustment(activeEvent, briefingMode).text}
-            </p>
-          </div>
-        </section>
-      )}
-
-      {/* ===================================================================== */}
-      {/* OPÇÃO DE COMPARTILHAR DOCUMENTO PARA O CLIENTE VISUALIZAR (NO VÍDEO)  */}
-      {/* ===================================================================== */}
-      {briefingMode === 'video' && (
-        <section className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[var(--ui-accent)]/12 via-[var(--ui-surface)] to-emerald-500/10 border border-[var(--ui-accent)]/35 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ui-accent)]">
-              <FileText className="w-4 h-4" />
-              <span>Documento do Cliente • Visualização Externa</span>
-            </div>
-            <h3 className="text-sm sm:text-base font-extrabold text-foreground">
-              Compartilhar Documento do Briefing para {displayClient} visualizar
-            </h3>
-            <p className="text-xs text-zinc-300">
-              Gere e compartilhe o documento oficial em PDF A4 ou envie o roteiro estruturado no WhatsApp para o cliente aprovar e acompanhar os vídeos da gravação.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleDownloadOrSharePdf('share', true)}
-              disabled={isGeneratingPdf || parsedPreviewItems.length === 0}
-              className="px-3.5 py-2.5 rounded-xl gradient-cta text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
-            >
-              <Share2 className="w-4 h-4" />
-              <span>Compartilhar Documento PDF c/ Cliente</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleShareClientWhatsApp(activeEvent, videoDrafts)}
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              <span>Enviar no WhatsApp do Cliente</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleCopyClientDocument(activeEvent, videoDrafts)}
-              className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-zinc-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Copy className="w-4 h-4 text-[var(--ui-accent)]" />
-              <span>Copiar Documento do Cliente</span>
-            </button>
-          </div>
-        </section>
-      )}
 
       {/* ===================================================================== */}
       {/* PAINEL DA MODELO RESPONSÁVEL PELA EDIÇÃO (NO BRIEFING DE EDIÇÃO)      */}
@@ -2307,41 +2224,58 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         </select>
       </label>
 
-      {!isReadOnly && (
-        <section className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 space-y-3">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyQuantity();
-            }}
-            className="flex flex-wrap items-end gap-3"
-          >
-            <label className="flex flex-col gap-2 text-sm font-semibold">
-              {briefingMode === 'edicao' ? 'Quantos vídeos serão editados?' : 'Quantos vídeos serão?'}
-              <input
-                aria-label="Quantidade de vídeos"
-                type="number"
-                min="1"
-                step="1"
-                value={videoQuantity}
-                onChange={(event) => setVideoQuantity(event.target.value)}
-                className="w-24 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-page)] px-3 py-2 text-base"
-              />
-            </label>
-            <button
-              type="submit"
-              className="rounded-xl border border-[var(--ui-border)] px-4 py-2 text-sm font-semibold cursor-pointer hover:bg-[var(--ui-raised)]"
-            >
-              Gerar cards
-            </button>
-            <span className="text-xs text-zinc-400 pb-2">
-              {videoDrafts.length} vídeos · {videoDrafts.filter((video) => video.roteiro.trim()).length}{' '}
-              {briefingMode === 'edicao' ? 'briefings de edição preenchidos' : 'briefings preenchidos'}
+      {/* Campo deslizante para Gabriela / Larissa escreverem o que precisa ser ajustado */}
+      {canApproveBriefing && adjustPanelOpen && (
+        <section className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <Pencil className="w-3.5 h-3.5" />
+              O que precisa ser ajustado neste briefing?
             </span>
-          </form>
-          <p className="text-xs text-zinc-400">
-            Um card separado por vídeo. Enter avança para o próximo vídeo; Shift+Enter cria uma nova linha. Salve ao finalizar.
-          </p>
+          </div>
+          <textarea
+            rows={3}
+            autoFocus
+            value={adjustDraft}
+            onChange={(e) => setAdjustDraft(e.target.value)}
+            placeholder="Descreva os ajustes necessários para a equipe corrigir..."
+            className="w-full rounded-xl border border-amber-500/40 bg-[var(--ui-page)] px-3.5 py-2.5 text-sm text-foreground placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAdjustPanelOpen(false)}
+              className="px-3.5 py-2 rounded-xl border border-[var(--ui-border)] text-xs font-bold text-zinc-300 hover:bg-[var(--ui-raised)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveAdjustment}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Salvar Ajuste</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Aviso visível para toda a equipe quando há ajuste solicitado */}
+      {getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
+        <section className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/45 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              Ajuste solicitado
+              {getEventBriefingAdjustment(activeEvent, briefingMode).by
+                ? ` por ${getEventBriefingAdjustment(activeEvent, briefingMode).by}`
+                : ''}
+            </p>
+            <p className="text-sm text-foreground whitespace-pre-wrap break-words">
+              {getEventBriefingAdjustment(activeEvent, briefingMode).text}
+            </p>
+          </div>
         </section>
       )}
 
@@ -2423,7 +2357,6 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                         )
                           return;
                         handleRemoveVideoDraft(video.id);
-                        setVideoQuantity(String(Math.max(1, videoDrafts.length - 1)));
                       }}
                       className="text-xs text-zinc-400 hover:text-rose-400 py-1 cursor-pointer"
                     >
@@ -2549,9 +2482,17 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
           <button
             type="button"
             onClick={handleSaveBriefing}
-            className="gradient-cta rounded-xl py-3 px-5 text-sm font-bold text-white cursor-pointer"
+            className={`rounded-xl py-3 px-5 text-sm font-bold cursor-pointer ${
+              getEventBriefingAdjustment(activeEvent, briefingMode).requested
+                ? 'bg-amber-500 hover:bg-amber-400 text-black font-extrabold shadow-lg shadow-amber-500/20'
+                : 'gradient-cta text-white'
+            }`}
           >
-            {briefingMode === 'edicao' ? 'Salvar todos os briefings de edição' : 'Salvar todos os briefings'}
+            {getEventBriefingAdjustment(activeEvent, briefingMode).requested
+              ? 'Ajustar Briefing'
+              : briefingMode === 'edicao'
+                ? 'Salvar todos os briefings de edição'
+                : 'Salvar todos os briefings'}
           </button>
         </div>
       )}
@@ -2574,6 +2515,57 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
           </div>
         </div>
       )}
+      {/* ===================================================================== */}
+      {/* OPÇÃO DE COMPARTILHAR DOCUMENTO PARA O CLIENTE VISUALIZAR (NO VÍDEO)  */}
+      {/* ===================================================================== */}
+      {briefingMode === 'video' && (
+        <section className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[var(--ui-accent)]/12 via-[var(--ui-surface)] to-emerald-500/10 border border-[var(--ui-accent)]/35 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ui-accent)]">
+              <FileText className="w-4 h-4" />
+              <span>Documento do Cliente • Visualização Externa</span>
+            </div>
+            <h3 className="text-sm sm:text-base font-extrabold text-foreground">
+              Compartilhar Documento do Briefing para {displayClient} visualizar
+            </h3>
+            <p className="text-xs text-zinc-300">
+              Gere e compartilhe o documento oficial em PDF A4 ou envie o roteiro estruturado no WhatsApp para o cliente aprovar e acompanhar os vídeos da gravação.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleDownloadOrSharePdf('share', true)}
+              disabled={isGeneratingPdf || parsedPreviewItems.length === 0}
+              className="px-3.5 py-2.5 rounded-xl gradient-cta text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Compartilhar Documento PDF c/ Cliente</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleShareClientWhatsApp(activeEvent, videoDrafts)}
+              className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Send className="w-4 h-4" />
+              <span>Enviar no WhatsApp do Cliente</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleCopyClientDocument(activeEvent, videoDrafts)}
+              className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-zinc-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-4 h-4 text-[var(--ui-accent)]" />
+              <span>Copiar Documento do Cliente</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+
       {createBriefingModal}
     </div>
   );

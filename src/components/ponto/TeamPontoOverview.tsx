@@ -30,7 +30,7 @@ export function TeamPontoOverview({ employees, pontos, employeeId, onPhoto }: Pr
                   onClick={() => onPhoto({ url: arrival.foto_url, nome: employee.nome, dataHora: date })}>
                   {/* Private signed URLs and local captured photos must remain unoptimized. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={arrival.foto_url} alt={`Foto do ponto de ${employee.nome}`} className="w-20 h-24 object-cover" />
+                  <img loading="lazy" decoding="async" src={arrival.foto_url} alt={`Foto do ponto de ${employee.nome}`} className="w-20 h-24 object-cover" />
                 </button>
               ) : <div aria-label={`Espaço de foto vazio de ${employee.nome}`} className="w-20 h-24 shrink-0 rounded-lg border border-dashed border-[var(--ui-border)]" />}
               <div className="min-w-0 text-xs">

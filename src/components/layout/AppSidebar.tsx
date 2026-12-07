@@ -341,7 +341,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
                     aria-current={isActive ? 'page' : undefined}
                     title={item.label}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className={`flex items-center gap-2.5 ${isCollapsed ? '' : 'flex-1 min-w-0 text-left'}`}>
                       <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#55c4d5]' : 'text-[#c0d1dc]'}`} />
                       {!isCollapsed && (
                         <span
@@ -349,7 +349,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
                             color: isActive ? '#55c4d5' : '#eef7fa',
                             WebkitTextFillColor: isActive ? '#55c4d5' : '#eef7fa',
                           }}
-                          className="truncate"
+                          className="block w-full truncate text-left"
                         >
                           {item.label}
                         </span>
@@ -358,7 +358,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
 
                     {!isCollapsed && item.badge && (
                       <span
-                        className={`text-[9px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                        className={`shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
                           item.badgeColor || 'bg-[#182b3a] text-[#eef7fa]'
                         }`}
                       >

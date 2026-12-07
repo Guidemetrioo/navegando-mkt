@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0c1c28"/>
+  <svg x="48" y="40" width="416" height="432" viewBox="340 0 450 420" fill="none">
+    <defs><linearGradient id="sail" x1="370" y1="0" x2="770" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#ff6600"/><stop offset=".5" stop-color="#ff4500"/><stop offset="1" stop-color="#ff8c00"/></linearGradient></defs>
+    <path d="M371.007 361.658C426.46 323.523 505.847 371.33 538.609 400C522.884 271.503 541.713 79.7928 553.093 0C383.422 29.8445 361.006 253.541 371.007 361.658Z" fill="url(#sail)"/>
+    <path d="M564.474 400C652.758 381.347 777.391 288.497 569.647 66.3212C599.305 134.37 639.791 296.373 564.474 400Z" fill="#e5edf2"/>
+  </svg>
+</svg>

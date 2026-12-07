@@ -3,7 +3,6 @@ import './globals.css';
 import './design-system.css';
 import './control-center.css';
 import { DesignAppearance } from '@/components/design/DesignSelector';
-import { DevAreaAnnotator } from '@/components/dev/DevAreaAnnotator';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -23,7 +22,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/favicon.ico' },
+      { url: '/favicon.ico?v=navegando-20261207', sizes: 'any', type: 'image/x-icon' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
@@ -41,7 +40,6 @@ export default function RootLayout({
       <body className="min-h-screen bg-[var(--ui-page)] text-[var(--ui-text)] font-sans antialiased selection:bg-[var(--ui-accent)]/30 selection:text-foreground">
         <DesignAppearance />
         {children}
-        {process.env.NODE_ENV === 'development' && <DevAreaAnnotator />}
       </body>
     </html>
   );

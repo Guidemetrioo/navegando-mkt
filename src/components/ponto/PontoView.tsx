@@ -5,7 +5,7 @@ import { IS_DEMO } from '@/lib/app-mode';
 import React, { useEffect, useRef, useState } from 'react';
 import { todayInSaoPaulo } from '@/lib/date-utils';
 import { useAgenda } from '@/context/AgendaContext';
-import { filterPontoHistory } from '@/lib/ponto-history';
+import { filterPontoHistory, paginatePontoHistory } from '@/lib/ponto-history';
 import { EmployeeBadge } from '../agenda/EmployeeBadge';
 import { formatDistance, MAX_GEOFENCE_RADIUS_METERS } from '@/lib/geo-utils';
 import { LiveLocationRadar } from './LiveLocationRadar';
@@ -78,7 +78,7 @@ export function PontoView() {
   useEffect(() => {
     queueMicrotask(() => {
       const today = todayInSaoPaulo();
-      setStartDate('2026-10-05'); setEndDate(today);
+      setStartDate(today.slice(0,7)+'-01'); setEndDate(today);
     });
   }, []);
   const closePhotoRef = useRef<HTMLButtonElement>(null);
@@ -111,6 +111,15 @@ export function PontoView() {
   const clearFilters = () => {
     setSelectedFilterEmpId('all'); setSelectedFilterClientId('all');
     setSelectedFilterTipo('all'); setStartDate(''); setEndDate('');
+  };
+
+  const [historyPage,setHistoryPage] = useState({ key:'',page:0 });
+  const filtersKey = JSON.stringify([selectedFilterEmpId,selectedFilterClientId,selectedFilterTipo,startDate,endDate,loggedEmployeeId]);
+  const history = paginatePontoHistory(filteredPontos,historyPage.key === filtersKey ? historyPage.page : 0);
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const changeHistoryPage = (page:number) => {
+    setHistoryPage({key:filtersKey,page});
+    historyHeading.current?.scrollIntoView({block:'start',behavior:'smooth'});
   };
 
   // KPIs
@@ -402,7 +411,7 @@ export function PontoView() {
         <span className="block mt-1">{isManagerOrOwner ? 'Pontos de toda a equipe' : 'Seus pontos'} · Mais recentes primeiro · Horário de Brasília (São Paulo)</span>
       </div>
 
-      <h3 className="text-base font-semibold text-foreground">Histórico de batidas</h3>
+      <h3 ref={historyHeading} className="scroll-mt-20 text-base font-semibold text-foreground">Histórico de batidas</h3>
       {/* 3. CONTEÚDO PRINCIPAL (Cards ou Tabela) */}
       {filteredPontos.length === 0 ? (
         <div className="py-16 text-center rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-8 flex flex-col items-center gap-3">
@@ -422,7 +431,7 @@ export function PontoView() {
       ) : activeTab === 'cards' ? (
         /* VISUALIZAÇÃO EM CARDS / COMPROVANTES SIMÉTRICOS */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-          {filteredPontos.map((p) => {
+          {history.items.map((p) => {
             const isInside = p.status_localizacao === 'no_local';
             const dateObj = new Date(p.data_hora);
             const dateFormatted = dateObj.toLocaleDateString('pt-BR', {
@@ -469,7 +478,7 @@ export function PontoView() {
                       }
                       title="Clique para ampliar a foto"
                     >
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={p.foto_url}
                         alt="Foto do colaborador"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
@@ -580,7 +589,7 @@ export function PontoView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ui-border)] dark:divide-[var(--ui-border)] divide-slate-100">
-                {filteredPontos.map((p) => {
+                {history.items.map((p) => {
                   const isInside = p.status_localizacao === 'no_local';
                   const dateObj = new Date(p.data_hora);
                   const dateStr = dateObj.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -664,6 +673,14 @@ export function PontoView() {
         </div>
       )}
 
+      {history.total > 0 && <nav aria-label="Páginas do histórico de ponto" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+        <span className="text-xs text-zinc-400">{history.start+1}–{history.start+history.items.length} de {history.total} registros · Página {history.page+1} de {history.pageCount}</span>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={history.page===0} onClick={()=>changeHistoryPage(history.page-1)} className="min-h-11 rounded-xl border border-[var(--ui-border)] px-4 text-sm disabled:opacity-40">Anterior</button>
+          <button type="button" disabled={history.page+1>=history.pageCount} onClick={()=>changeHistoryPage(history.page+1)} className="min-h-11 rounded-xl border border-[var(--ui-border)] px-4 text-sm disabled:opacity-40">Próxima</button>
+        </div>
+      </nav>}
+
       {isManagerOrOwner && <TeamPontoOverview employees={employees} pontos={filteredPontos} employeeId={selectedFilterEmpId} onPhoto={setZoomPhoto} />}
 
       {/* 4. MODAL DE ZOOM DE FOTO */}
@@ -692,7 +709,7 @@ export function PontoView() {
             </div>
 
             <div className="rounded-2xl overflow-hidden border border-[var(--ui-border)] shadow-inner bg-black">
-              <img
+              <img loading="lazy" decoding="async"
                 src={zoomPhoto.url}
                 alt="Zoom Selfie"
                 className="w-full h-auto max-h-[70vh] object-contain mx-auto"
