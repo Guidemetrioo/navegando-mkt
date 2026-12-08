@@ -2,12 +2,12 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, LayoutGrid } from 'lucide-react';
+import { visibleCalendarDay, reportCompletionGradient } from '@/lib/calendar-focus';
 import type { Client, EventItem } from '@/types/database';
 import {
   formatTimeClean,
   getMonthMatrix,
   MONTH_NAMES,
-  parseDateIso,
   todayInSaoPaulo,
   WEEKDAYS_SHORT,
 } from '@/lib/date-utils';
@@ -34,6 +34,8 @@ interface ScheduleStatusCalendarProps {
   onSelectEvent: (ev: EventItem) => void;
   selectedDayIso?: string;
   onSelectDay?: (dayIso: string) => void;
+  getEventDetails?: (ev: EventItem) => string;
+  isEventComplete?: (ev: EventItem) => boolean;
 }
 
 const TONE_BOX_CLASSES: Record<CalendarStatusTone, string> = {
@@ -49,45 +51,22 @@ const TONE_DOT_CLASSES: Record<CalendarStatusTone, string> = {
 };
 
 /** Toggle between the existing card list and the monthly calendar agenda view. */
-export function ViewStyleToggle({
-  value,
-  onChange,
-}: {
+export function ViewStyleToggle({ value, onChange, agendaFirst = false }: {
   value: 'cards' | 'agenda';
   onChange: (next: 'cards' | 'agenda') => void;
+  agendaFirst?: boolean;
 }) {
+  const options: ('cards' | 'agenda')[] = agendaFirst ? ['agenda', 'cards'] : ['cards', 'agenda'];
   return (
-    <div
-      role="group"
-      aria-label="Modo de visualização"
-      className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shrink-0"
-    >
-      <button
-        type="button"
-        onClick={() => onChange('cards')}
-        aria-pressed={value === 'cards'}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-          value === 'cards'
-            ? 'bg-[var(--ui-accent)] text-black shadow'
-            : 'text-zinc-400 hover:text-foreground'
-        }`}
-      >
-        <LayoutGrid className="w-3.5 h-3.5" />
-        <span>Cards</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('agenda')}
-        aria-pressed={value === 'agenda'}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-          value === 'agenda'
-            ? 'bg-[var(--ui-accent)] text-black shadow'
-            : 'text-zinc-400 hover:text-foreground'
-        }`}
-      >
-        <CalendarIcon className="w-3.5 h-3.5" />
-        <span>Agenda</span>
-      </button>
+    <div role="group" aria-label="Modo de visualização" className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shrink-0">
+      {options.map(option => {
+        const Icon = option === 'agenda' ? CalendarIcon : LayoutGrid;
+        return <button key={option} type="button" onClick={() => onChange(option)} aria-pressed={value === option}
+          className={`flex min-h-8 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${value === option ? 'bg-[var(--ui-accent)] text-black shadow' : 'text-zinc-400 hover:text-foreground'}`}>
+          <Icon className="w-3.5 h-3.5" />
+          <span>{option === 'agenda' ? 'Agenda' : 'Cards'}</span>
+        </button>;
+      })}
     </div>
   );
 }
@@ -103,14 +82,16 @@ export function ScheduleStatusCalendar({
   onSelectEvent,
   selectedDayIso,
   onSelectDay,
+  getEventDetails,
+  isEventComplete,
 }: ScheduleStatusCalendarProps) {
   const todayIso = todayInSaoPaulo();
   const [mobilePickedDay, setMobilePickedDay] = useState<string>(todayIso);
-  const activeMobileDay = selectedDayIso || mobilePickedDay;
 
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
-  const matrix = useMemo(() => getMonthMatrix(year, month), [year, month]);
+  const activeMobileDay = visibleCalendarDay(year, month, selectedDayIso || mobilePickedDay, todayIso);
+  const matrix = getMonthMatrix(year, month);
 
   const eventsByDay = useMemo(() => {
     const map = new Map<string, EventItem[]>();
@@ -132,13 +113,11 @@ export function ScheduleStatusCalendar({
     ev.client?.nome || clients.find((c) => c.id === ev.client_id)?.nome || 'Restaurante';
 
   const shiftMonth = (delta: number) => {
-    onChangeMonth(new Date(year, month + delta, 1, 12, 0, 0));
-  };
-
-  const handleGoToday = () => {
-    const todayDate = parseDateIso(todayIso);
-    onChangeMonth(new Date(todayDate.getFullYear(), todayDate.getMonth(), 1, 12, 0, 0));
-    setMobilePickedDay(todayIso);
+    const next = new Date(year, month + delta, 1, 12, 0, 0);
+    const day = visibleCalendarDay(next.getFullYear(), next.getMonth(), undefined, todayIso);
+    setMobilePickedDay(day);
+    onChangeMonth(next);
+    onSelectDay?.(day);
   };
 
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -156,7 +135,7 @@ export function ScheduleStatusCalendar({
     <div className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] overflow-hidden shadow-lg">
       {/* Cabeçalho do calendário: Navegação de mês + Legenda */}
       <div className="p-4 border-b border-[var(--ui-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="calendar-month-controls flex items-center gap-2">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
@@ -175,13 +154,6 @@ export function ScheduleStatusCalendar({
             className="p-2 rounded-xl bg-[var(--ui-raised)] border border-[var(--ui-border)] text-zinc-300 hover:text-foreground cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleGoToday}
-            className="ml-1 px-3 py-1.5 rounded-xl bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-[var(--ui-accent)] hover:bg-[var(--ui-hover)] cursor-pointer"
-          >
-            Hoje
           </button>
         </div>
 
@@ -213,12 +185,16 @@ export function ScheduleStatusCalendar({
             <div key={wIdx} className="grid grid-cols-7 divide-x divide-[var(--ui-border)]">
               {week.map((cell) => {
                 const dayEvents = eventsByDay.get(cell.iso) || [];
+                const completeCount = isEventComplete ? dayEvents.filter(isEventComplete).length : 0;
+                const completionFill = isEventComplete ? reportCompletionGradient(completeCount, dayEvents.length) : undefined;
                 const isToday = cell.iso === todayIso;
-                const isSelected = selectedDayIso === cell.iso;
+                const isSelected = activeMobileDay === cell.iso;
 
                 return (
                   <div
                     key={cell.iso}
+                    data-calendar-day={cell.iso} data-today={isToday} data-past={cell.iso < todayIso}
+                    style={completionFill ? { backgroundImage: completionFill } : undefined}
                     className={`min-h-[126px] p-1.5 flex flex-col gap-1.5 transition-colors ${
                       !cell.isCurrentMonth ? 'bg-[var(--ui-page)]/50 opacity-60' : ''
                     } ${isSelected ? 'ring-2 ring-inset ring-[var(--ui-accent)]/70 bg-[var(--ui-accent)]/5' : ''}`}
@@ -281,6 +257,8 @@ export function ScheduleStatusCalendar({
           {matrix.flat().map((cell) => {
             const dayEvents = eventsByDay.get(cell.iso) || [];
             const hasEvents = dayEvents.length > 0;
+            const completeCount = isEventComplete ? dayEvents.filter(isEventComplete).length : 0;
+            const completionFill = isEventComplete ? reportCompletionGradient(completeCount, dayEvents.length) : undefined;
             const isSelected = activeMobileDay === cell.iso;
             const worstTone: CalendarStatusTone | null = !hasEvents
               ? null
@@ -293,15 +271,23 @@ export function ScheduleStatusCalendar({
             return (
               <button
                 key={cell.iso}
+                data-calendar-day={cell.iso} data-today={cell.iso === todayIso} data-past={cell.iso < todayIso}
+                data-report-completion={Boolean(completionFill)}
+                style={completionFill ? { backgroundImage: completionFill, borderColor: completeCount === 0 ? '#f43f5e' : completeCount === dayEvents.length ? '#34d399' : '#496574' } : undefined}
+                aria-label={isEventComplete ? `${cell.date.getDate()} de ${MONTH_NAMES[cell.date.getMonth()]}: ${completeCount} de ${dayEvents.length} relatórios preenchidos` : undefined}
+                aria-current={cell.iso === todayIso ? 'date' : undefined} aria-pressed={isSelected}
                 type="button"
                 onClick={() => {
                   setMobilePickedDay(cell.iso);
+                  if (!cell.isCurrentMonth) onChangeMonth(cell.date);
                   onSelectDay?.(cell.iso);
                 }}
                 className={`relative h-10 rounded-lg text-xs font-bold flex flex-col items-center justify-center transition-all cursor-pointer ${
                   !cell.isCurrentMonth ? 'opacity-40' : ''
                 } ${
-                  isSelected
+                  completionFill
+                    ? 'calendar-report-day border text-zinc-100 font-bold'
+                    : isSelected
                     ? 'bg-[var(--ui-accent)] text-black font-black'
                     : worstTone
                       ? TONE_BOX_CLASSES[worstTone]
@@ -341,6 +327,7 @@ export function ScheduleStatusCalendar({
                     </span>
                   </div>
                   <div className="text-[11px] opacity-90 mt-0.5">{status.badgeText}</div>
+                  {getEventDetails && <div className="mt-2 text-xs font-semibold leading-relaxed break-words">{getEventDetails(ev)}</div>}
                 </button>
               );
             })

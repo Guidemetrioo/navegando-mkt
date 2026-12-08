@@ -32,6 +32,7 @@ import { whatsappConnection, normalizeWhatsAppPhone, validPairingCode } from '@/
 import { INITIAL_WHATSAPP_CONFIG } from '@/lib/supabase/mock-whatsapp-data';
 import { findEventConflicts } from '@/lib/conflicts';
 import { createClient } from '@/lib/supabase/client';
+import { useBrowserViewHistory } from '@/hooks/useBrowserViewHistory';
 import { IS_DEMO } from '@/lib/app-mode';
 import { FEEDBACK_REVIEWER_ID } from '@/lib/feedback';
 import { buildDefaultSalario } from '@/lib/financial-insights';
@@ -343,6 +344,8 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const cloud=useCentralWorkspace(localWorkspace,applyCloud);
   const memberRole=IS_DEMO ? employees.find(e=>e.id===loggedEmployeeId)?.funcao : cloudMemberRole;
+  const backBrowserView = useBrowserViewHistory(isAuthenticated, loggedEmployeeId, viewHistory, setViewHistory,
+    view => canUserAccessView(memberRole, view, loggedEmployeeId));
   const isViewerOnly=isReadOnlyViewer(loggedEmployeeId);
   const canManage=isManager(memberRole) && !isViewerOnly;
   const restrictToSelf=isSelfOnlyRole(memberRole);
@@ -1796,10 +1799,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           setViewHistory(history => history[history.length - 1] === view ? history : [...history, view]);
         },
         canGoBackView: viewHistory.length > 1,
-        goBackView: () => setViewHistory(history => {
-          const previous = history.slice(0, -1).filter(view => canUserAccessView(memberRole, view, loggedEmployeeId));
-          return previous.length ? previous : ['home'];
-        }),
+        goBackView: backBrowserView,
         navigate,
         setDate: setCurrentDate,
         toggleEmployeeFilter: restrictToSelf ? () => {} : toggleEmployeeFilter,

@@ -8,7 +8,6 @@ import { useAgenda } from '@/context/AgendaContext';
 import { filterPontoHistory, paginatePontoHistory } from '@/lib/ponto-history';
 import { EmployeeBadge } from '../agenda/EmployeeBadge';
 import { formatDistance, MAX_GEOFENCE_RADIUS_METERS } from '@/lib/geo-utils';
-import { LiveLocationRadar } from './LiveLocationRadar';
 import { PontoStreet } from './PontoStreet';
 import { TeamPontoOverview } from './TeamPontoOverview';
 import { Camera, MapPin, Clock, CheckCircle2, AlertTriangle, Plus, Calendar, ExternalLink, ShieldCheck, FileText, Upload, Check } from 'lucide-react';
@@ -132,12 +131,14 @@ export function PontoView() {
 
   return (
     <div className="w-full flex flex-col gap-6">
-      <div>
-        <h2 className="text-xl font-bold text-foreground">{isManagerOrOwner ? 'Pontos da equipe' : 'Meus pontos'}</h2>
-        <p className="mt-1 text-sm text-zinc-400">Consulte as batidas, a foto e a localização registradas em cada ponto.</p>
-      </div>
-      {/* 0. Radar de Localização Real com Permissão do Dispositivo & Mapa */}
-      {!isManagerOrOwner && <LiveLocationRadar />}
+      {!isManagerOrOwner ? (
+        <section aria-label="Registrar ponto" className="ponto-primary-action rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 text-center">
+          <h1 className="text-lg font-bold">Meu ponto</h1>
+          <button type="button" onClick={() => openPontoModal()} className="gradient-cta mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-5 text-base font-bold">
+            <Camera className="h-5 w-5" /> Bater ponto
+          </button>
+        </section>
+      ) : <h2 className="text-xl font-bold">Pontos da equipe</h2>}
 
       {/* 1. Header com KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -399,10 +400,10 @@ export function PontoView() {
             <button type="button" onClick={() => setActiveTab('tabela')} aria-pressed={activeTab === 'tabela'}
               className={`min-w-0 rounded-lg text-sm font-semibold transition-colors ${activeTab === 'tabela' ? 'brand-solid bg-[var(--ui-accent)] text-foreground' : 'text-zinc-400 hover:text-foreground'}`}>Tabela</button>
           </div>
-          <button type="button" onClick={() => openPontoModal()}
+          {isManagerOrOwner && (<button type="button" onClick={() => openPontoModal()}
             className="gradient-cta col-span-2 flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-foreground transition-colors lg:col-span-1">
             <Plus className="h-4 w-4 shrink-0" /><span>Bater Ponto Agora</span>
-          </button>
+          </button>)}
         </div>
       </section>
 
@@ -420,13 +421,13 @@ export function PontoView() {
           <p className="text-xs text-zinc-500 max-w-sm">
             Nenhum ponto registrado para os filtros selecionados. Ajuste o funcionário ou o período para consultar o histórico.
           </p>
-          <button
+          {isManagerOrOwner && (<button
             type="button"
             onClick={() => openPontoModal()}
             className="mt-2 text-xs font-bold text-[var(--ui-accent)] hover:underline"
           >
             Registrar ponto agora
-          </button>
+          </button>)}
         </div>
       ) : activeTab === 'cards' ? (
         /* VISUALIZAÇÃO EM CARDS / COMPROVANTES SIMÉTRICOS */

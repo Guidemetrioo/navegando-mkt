@@ -76,7 +76,7 @@ export function ClientsView() {
                 {activeCount} Ativos
               </span>
             </div>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="module-intro-copy text-xs text-zinc-400 mt-0.5">
               Gestão de clientes gastronômicos, contratos, metas de Reels, pastas do Drive e contatos dos gerentes.
             </p>
           </div>

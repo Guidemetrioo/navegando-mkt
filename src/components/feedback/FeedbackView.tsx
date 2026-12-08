@@ -112,7 +112,7 @@ export function FeedbackView() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-12">
       <header>
         <h2 className="text-xl font-extrabold sm:text-2xl">Feedback do sistema</h2>
-        <p className="mt-2 text-sm text-[var(--ui-muted)]">Informe o problema e anexe um print. Somente o desenvolvedor poderá consultar as solicitações enviadas.</p>
+        <p className="module-intro-copy mt-2 text-sm text-[var(--ui-muted)]">Informe o problema e anexe um print. Somente o desenvolvedor poderá consultar as solicitações enviadas.</p>
       </header>
       <form onSubmit={submit} className="flex flex-col gap-5 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 sm:p-6">
         <fieldset disabled={sending} className="flex min-w-0 flex-col gap-5">

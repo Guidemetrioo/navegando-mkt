@@ -1,7 +1,9 @@
 'use client';
+import { compareOperationalDates } from '@/lib/calendar-focus';
 import { isFilmmaker } from '@/lib/team-functions';
 
 import React from 'react';
+import { MobileMonthCalendar } from './MobileMonthCalendar';
 import { useAgenda } from '@/context/AgendaContext';
 import { formatTimeClean, WEEKDAYS_SHORT, MONTH_NAMES_SHORT, parseDateIso, todayInSaoPaulo } from '@/lib/date-utils';
 import { EVENT_TYPE_COLORS, EVENT_TYPE_LABELS } from '@/types/database';
@@ -31,10 +33,12 @@ export function MyAgendaView() {
     eventsByDay[ev.data].push(ev);
   }
 
-  const sortedDates = Object.keys(eventsByDay).sort();
+  const sortedDates = Object.keys(eventsByDay).sort((a,b) => compareOperationalDates(a,b,todayIso));
 
   return (
-    <div className="w-full max-w-2xl mx-auto flex flex-col gap-4">
+    <>
+    <MobileMonthCalendar selfOnly />
+    <div className="hidden lg:flex w-full max-w-2xl mx-auto flex-col gap-4">
       {/* Header do Perfil do Funcionário */}
       <div className="flex items-center justify-between p-4 rounded-2xl bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-white border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200">
         <div className="flex items-center gap-3">
@@ -227,5 +231,6 @@ export function MyAgendaView() {
         </div>
       )}
     </div>
+    </>
   );
 }

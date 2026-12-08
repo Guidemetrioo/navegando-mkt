@@ -158,12 +158,12 @@
   display:block;
   flex-shrink:0;
   opacity:0.9;
-  transition:transform 0.15s ease, opacity 0.15s ease, filter 0.15s ease;
+  transition:opacity 0.15s ease;
 }
 .text-mobile-nav button:is([aria-current="page"], [aria-expanded="true"]) .mobile-nav-icon {
   opacity:1;
-  transform:scale(1.06);
-  filter:drop-shadow(0 0 6px rgba(85, 196, 213, 0.55));
+  transform:none;
+  filter:none;
 }
 .text-mobile-nav .mobile-nav-label {
   display:block;
@@ -175,8 +175,8 @@
 .text-mobile-nav button:is([aria-current="page"], [aria-expanded="true"]) {
   color:#55c4d5 !important;
   -webkit-text-fill-color:#55c4d5 !important;
-  background-color:#182b3a !important;
-  box-shadow:inset 0 -2px #55c4d5;
+  background-color:#183f4c !important;
+  box-shadow:inset 0 0 0 1px #55c4d5;
 }
 
 @media (max-width: 1023.98px) {
@@ -350,4 +350,139 @@
   color:#0b1621 !important;
   border-color:rgba(253,230,138,0.9) !important;
   box-shadow:0 0 0 2px rgba(245,158,11,0.45), 0 0 18px rgba(245,158,11,0.5) !important;
+}
+
+/* Compact mobile briefing: two restaurant cards, concise header and primary actions. */
+@media (max-width: 1023.98px) {
+  .briefing-page { gap:16px; }
+  .briefing-page > :not([hidden]) ~ :not([hidden]) { margin-top:16px; }
+  .briefing-overview { padding:14px; gap:12px; }
+  .briefing-overview > div:first-child > div:first-child,
+  .briefing-overview > div:first-child > p { display:none; }
+  .briefing-overview h1 { font-size:17px; line-height:1.3; }
+  .briefing-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .briefing-summary > div { min-width:0; padding:8px; gap:0; }
+  .briefing-summary > div > svg { display:none; }
+  .briefing-summary > div > div > div:first-child { font-size:9px; letter-spacing:0; }
+  .briefing-summary > button { grid-column:1/-1; min-height:44px; justify-content:center; box-shadow:none; }
+  .briefing-view-toggle { align-self:flex-end; }
+  .briefing-restaurants { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:stretch; }
+  .briefing-restaurant-card { padding:10px; gap:10px; border-radius:12px; box-shadow:none; min-width:0; }
+  .briefing-restaurant-card > .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top:8px; }
+  .briefing-restaurant-card h3 { font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
+  .briefing-restaurant-card p { font-size:11px; line-height:1.45; }
+  .briefing-restaurant-card .rounded-full { white-space:normal; }
+  .briefing-restaurant-card .rounded-full { overflow-wrap:normal; }
+  .briefing-restaurant-card .rounded-full { max-width:100%; padding:3px 6px; font-size:9px; line-height:1.4; }
+  .briefing-card-preview, .briefing-card-empty { display:none; }
+  .briefing-card-date { flex-direction:column; align-items:flex-start; gap:3px; padding:7px; font-size:10px; }
+  .briefing-card-date > span:nth-child(2) { display:none; }
+  .briefing-card-actions { width:100%; display:flex; flex-wrap:wrap; gap:6px; align-self:stretch; }
+  .briefing-card-actions button { min-height:44px; padding:6px; flex:1 1 44px; justify-content:center; font-size:10px; }
+  .briefing-card-actions button svg { display:none; }
+  .briefing-restaurant-card > .flex { flex-wrap:wrap; gap:8px; }
+  .briefing-editor-header { padding:14px; gap:14px; box-shadow:none; }
+  .briefing-editor-header > div:first-child { width:100%; min-width:0; gap:10px; }
+  .briefing-editor-header > div:first-child > div { min-width:0; flex:1; }
+  .briefing-editor-header h2 { font-size:18px; line-height:1.35; overflow-wrap:anywhere; }
+  .briefing-editor-header > div:first-child > button { min-height:44px; }
+  .briefing-editor-actions { width:100%; display:flex; flex-wrap:wrap; gap:8px; }
+  .briefing-editor-actions > button,
+  .briefing-editor-actions > :is(button,span) { min-width:0; min-height:44px; flex:1 1 0; padding:8px 6px; justify-content:center; font-size:12px; }
+  .briefing-editor-actions button svg { display:none; }
+  .briefing-page .briefing-mobile-secondary,
+  .briefing-client-share-copy { display:none; }
+  .briefing-client-share { padding:0; border:0; background:transparent; }
+  .briefing-client-share > div:last-child { width:100%; }
+  .briefing-client-share button:not(.briefing-mobile-secondary) { width:100%; min-height:44px; justify-content:center; box-shadow:none; }
+}
+
+@media (max-width: 1023.98px) {
+  /* Primary mobile header is the agency brand; category titles live in the page. */
+  :root[data-design="control"] .crm-header .crm-breadcrumb > .crm-current-view { display:none; }
+  .crm-header .crm-header-logo { display:none; }
+  .crm-header .crm-header-actions > :not(:last-child) { display:none; }
+  .crm-header .crm-breadcrumb { min-width:0; flex:1; }
+  .module-intro-copy { display:none; }
+  .module-intro-reports { padding:14px; gap:12px; box-shadow:none; }
+  .module-intro-reports > .space-y-1\.5 > div:first-child { display:none; }
+  .module-intro-reports h1 { font-size:18px; line-height:1.3; }
+  .module-intro-reports button { min-height:44px; justify-content:center; }
+  .reembolso-intro { display:none; }
+  .reembolso-main { display:contents; }
+  .reembolso-form { order:-1; padding:16px; box-shadow:none; }
+  .reembolso-form > div:first-child > span { display:none; }
+  .reembolso-stats { order:0; gap:10px; }
+  .reembolso-history { order:1; }
+  .ponto-primary-action { padding:20px; }
+}
+
+/* Chosen mobile header 3: back action, centered brand, right-side sail. */
+.mobile-context-header { width:100%; min-width:0; grid-template-columns:64px minmax(0,1fr) 64px; align-items:center; gap:4px; }
+.mobile-context-header button { min-height:44px; }
+.mobile-context-back { display:flex; align-items:center; gap:3px; color:var(--ui-accent); font-size:12px; }
+.mobile-context-brand { min-width:0; font-size:14px; font-weight:750; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mobile-context-logo { display:flex; align-items:center; justify-content:flex-end; }
+@media (max-width:1023.98px) { .mobile-context-header { display:grid; } }
+
+/* Chosen agenda 1: compact month markers, with complete day details below. */
+.mobile-month-minimal .mobile-month-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.mobile-month-minimal .mobile-month-heading h1 { font-size:28px; font-weight:750; letter-spacing:-.03em; line-height:1.2; }
+.mobile-month-minimal .mobile-month-heading p { margin-top:6px; color:var(--ui-muted); font-size:14px; }
+.mobile-month-create { display:grid; place-items:center; min-width:44px; min-height:44px; color:var(--ui-action); border:1px solid var(--ui-border); border-radius:12px; }
+.mobile-month-navigation { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin:8px 0 12px; }
+.mobile-month-navigation button { display:grid; place-items:center; min-width:44px; min-height:44px; padding:6px 10px; font-size:12px; border-radius:10px; color:var(--ui-accent); }
+.mobile-month-minimal .mobile-calendar-weekdays { padding-bottom:8px; }
+.mobile-month-minimal .mobile-calendar-day,.mobile-month-minimal .mobile-calendar-blank { min-height:54px; border:0; }
+.mobile-month-minimal .mobile-calendar-day { padding:2px 0; gap:3px; justify-content:center; opacity:1; }
+.mobile-month-minimal .calendar-day-number { width:34px; height:34px; font-size:16px; font-weight:650; color:var(--ui-text); }
+.mobile-month-minimal .mobile-calendar-day[data-today="true"] { background:transparent; box-shadow:none; }
+.mobile-month-minimal .mobile-calendar-day[data-today="true"] .calendar-day-number { background:transparent; color:var(--ui-accent); box-shadow:inset 0 0 0 1px var(--ui-accent); }
+.mobile-month-minimal .mobile-calendar-day[data-selected="true"] .calendar-day-number { background:var(--ui-accent); color:var(--ui-page); outline:none; box-shadow:none; }
+.mobile-calendar-markers { display:flex; justify-content:center; gap:3px; min-height:5px; }
+.mobile-calendar-markers > span { width:4px; height:4px; border-radius:50%; background:var(--ui-accent); }
+.mobile-selected-agenda { margin-top:22px; border-top:1px solid var(--ui-border); padding-top:18px; }
+.mobile-selected-heading { display:flex; flex-direction:column; gap:4px; margin-bottom:14px; }
+.mobile-selected-heading h2 { text-transform:capitalize; font-size:16px; font-weight:700; }
+.mobile-selected-heading > span,.mobile-selected-empty { color:var(--ui-muted); font-size:12px; }
+.mobile-agenda-appointment { display:flex; flex-direction:column; gap:5px; text-align:left; width:100%; padding:14px 16px; margin-top:10px; border:1px solid var(--ui-border); border-radius:14px; background:var(--ui-surface); box-shadow:inset 3px 0 var(--ui-accent); overflow-wrap:anywhere; }
+.mobile-agenda-appointment[data-type="edicao"] { box-shadow:inset 3px 0 #a78bfa; }
+.mobile-agenda-appointment[data-type="reuniao"] { box-shadow:inset 3px 0 #facc15; }
+.mobile-agenda-appointment time { color:var(--ui-accent); font-size:12px; font-weight:700; }
+.mobile-agenda-appointment strong { font-size:15px; }
+.mobile-agenda-appointment > span { color:var(--ui-muted); font-size:12px; line-height:1.5; }
+.mobile-agenda-appointment small { color:var(--ui-accent); font-size:11px; }
+.mobile-context-back svg,
+.mobile-month-navigation svg,
+.mobile-month-create svg { display:block !important; flex-shrink:0; }
+
+/* Centered calendar controls with visible navigation arrows, without a Today action. */
+.calendar-month-controls { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; width:100%; max-width:340px; margin-inline:auto; align-items:center; gap:8px; }
+.calendar-month-controls > button { min-width:44px; min-height:44px; display:grid; place-items:center; }
+.calendar-month-controls > button svg { display:block !important; }
+.calendar-month-controls > h3 { min-width:0; }
+.mobile-month-navigation { justify-content:center; gap:28px; }
+.mobile-month-navigation > button { border:1px solid var(--ui-border); }
+[data-calendar-day][data-past="true"] { opacity:.6; }
+[data-calendar-day][data-today="true"] { box-shadow:inset 0 0 0 2px var(--ui-accent); }
+[data-calendar-day][data-past="true"]:is(:hover,:focus-visible,[aria-pressed="true"]) { opacity:1; }
+.mobile-month-minimal .mobile-calendar-day[data-past="true"]:not([data-selected="true"]) .calendar-day-number { color:var(--ui-muted); font-weight:500; }
+.mobile-month-minimal .mobile-calendar-day[data-past="true"] .mobile-calendar-markers { opacity:.5; }
+@media (max-width:767.98px) {
+  .week-priority-day[data-today="true"] { order:-1; }
+  .week-priority-day[data-past="true"] { order:1; opacity:.65; }
+}
+/* Selection outlines preserve the completion colors, including the current day. */
+.calendar-report-day[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--ui-accent); opacity:1; }
+.calendar-report-day:focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px; }
+
+@media (max-width:1023.98px) {
+  .roster-intro { order:-3; padding:14px; gap:12px; }
+  .roster-intro h2 { font-size:18px; }
+  .roster-month-actions { width:100%; justify-content:center; }
+  .roster-month-navigation { display:grid; grid-template-columns:64px minmax(0,1fr) 64px; width:100%; max-width:340px; margin-inline:auto; }
+  .roster-month-navigation button { min-height:44px; }
+  .roster-month-navigation > span { min-width:0; padding-inline:4px; }
+  .roster-calendar { order:-2; }
+  .roster-controls { order:-1; }
 }

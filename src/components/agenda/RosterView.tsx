@@ -215,47 +215,25 @@ export function RosterView() {
     setDate(next);
   };
 
-  const scrollToAlerts = () => {
-    const el = document.getElementById('alertas-clt-rodape');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-  };
+
 
   return (
-    <div className="w-full flex flex-col gap-5">
+    <div className="roster-page w-full flex flex-col gap-5">
       {/* =================================================================
           1. BARRA DE COMANDO: ESCALA AUTOMÁTICA + CONTROLE MENSAL CLT 2026
           ================================================================= */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="roster-intro p-4 sm:p-5 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[var(--ui-accent)]/15 text-[var(--ui-accent)] border border-[var(--ui-accent)]/30">
-              Normas CLT + EC 141/2026 (Dez/2026)
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              Limite 42h Semanais • Escala 5x2 (2 Folgas/Semana)
-            </span>
-            {complianceAlerts.length > 0 && (
-              <button
-                type="button"
-                onClick={scrollToAlerts}
-                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 transition-colors cursor-pointer"
-              >
-                Ver {complianceAlerts.length} Alerta(s) Trabalhistas no Rodapé ↓
-              </button>
-            )}
-          </div>
           <h2 className="text-lg sm:text-xl font-extrabold text-foreground font-heading mt-1">
-            Escala Automática & Agenda da Equipe — {monthName} de {year}
+            Agenda da equipe
           </h2>
-          <p className="text-xs text-zinc-400">
-            Visualize a agenda completa da escala abaixo, distribua as duplas automaticamente de forma igualitária ou altere manualmente. Os alertas trabalhistas ficam no final da página.
-          </p>
+
         </div>
 
         {/* Seletor de Mês + Botões de Automação */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="roster-month-actions flex flex-wrap items-center gap-2.5">
           {/* Navegador de Mês */}
-          <div className="flex items-center bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl p-1">
+          <div className="roster-month-navigation flex items-center bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl p-1">
             <button
               type="button"
               onClick={() => changeMonth(-1)}
@@ -308,7 +286,7 @@ export function RosterView() {
       {/* =================================================================
           2. SELETOR DE VISUALIZAÇÃO DA ESCALA
           ================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--ui-surface)] p-3 rounded-2xl border border-[var(--ui-border)]">
+      <div className="roster-controls flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--ui-surface)] p-3 rounded-2xl border border-[var(--ui-border)]">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -384,21 +362,17 @@ export function RosterView() {
           3. AGENDA VISUAL DA ESCALA AUTOMÁTICA (CALENDÁRIO MENSAL INTERATIVO)
           ================================================================= */}
       {viewMode === 'agenda_e_lista' && (
-        <div className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] overflow-visible shadow-sm flex flex-col">
+        <div className="roster-calendar rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] overflow-visible shadow-sm flex flex-col">
           {/* Topo da Agenda da Escala + Filtro por Funcionário */}
           <div className="p-4 border-b border-[var(--ui-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[var(--ui-accent)]/15 text-[var(--ui-accent)] border border-[var(--ui-accent)]/30">
-                  Agenda da Escala
-                </span>
+
                 <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   Calendário Mensal de Duplas Escaladas — {monthName} {year}
                 </h3>
               </div>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Passe o mouse sobre qualquer dia para expandir as gravações e trocar o <strong>Filmmaker</strong> ou a <strong>Modelo</strong> diretamente no calendário.
-              </p>
+
             </div>
 
             {/* Filtro rápido por membro da equipe para destacar na agenda (apenas para gestores) */}

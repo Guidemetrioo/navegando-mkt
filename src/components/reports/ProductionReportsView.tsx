@@ -9,7 +9,8 @@ import {
   ScheduleStatusCalendar,
   ViewStyleToggle,
 } from '@/components/agenda/ScheduleStatusCalendar';
-import { parseDateIso } from '@/lib/date-utils';
+import { compareOperationalDates } from '@/lib/calendar-focus';
+import { todayInSaoPaulo, parseDateIso } from '@/lib/date-utils';
 import { NavegandoLogo } from '@/components/brand/NavegandoLogo';
 import { FileText, Search, Filter, Calendar, Building, CheckCircle2, Clock, ExternalLink, FolderOpen, AlertTriangle, Camera, Star, Plus, RefreshCw, Download } from 'lucide-react';
 
@@ -27,13 +28,13 @@ export function ProductionReportsView() {
 
   // Filtros
   const [selectedClientId, setSelectedClientId] = useState<string>('all');
-  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayInSaoPaulo());
   const [selectedFilmmakerId, setSelectedFilmmakerId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'preenchido' | 'pendente'>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [newReportOpen, setNewReportOpen] = useState(false);
-  const [viewStyle, setViewStyle] = useState<'cards' | 'agenda'>('cards');
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
+  const [viewStyle, setViewStyle] = useState<'cards' | 'agenda'>('agenda');
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => parseDateIso(todayInSaoPaulo()));
 
   // Filtrar apenas eventos relevantes para produção de vídeo (restrito ao próprio filmmaker se não for gestor)
   const productionEvents = useMemo(() => {
@@ -43,7 +44,7 @@ export function ProductionReportsView() {
           e.status !== 'cancelado' &&
           (canManage || (e.assigned_employee_ids || []).includes(loggedEmployeeId))
       )
-      .sort((a, b) => b.data.localeCompare(a.data) || b.hora_inicio.localeCompare(a.hora_inicio));
+      .sort((a, b) => compareOperationalDates(a.data, b.data, todayInSaoPaulo()) || a.hora_inicio.localeCompare(b.hora_inicio));
   }, [events, canManage, loggedEmployeeId]);
 
   const filteredEventsWithoutDate = useMemo(() => {
@@ -140,7 +141,7 @@ export function ProductionReportsView() {
   return (
     <div className="flex flex-col gap-6 animate-in fade-in pb-12">
       {/* 1. CABEÇALHO */}
-      <div className="relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 sm:p-7 rounded-3xl bg-gradient-to-br from-[var(--ui-surface)] via-[var(--ui-page)] to-[var(--ui-surface)] border border-[var(--ui-border)] shadow-2xl">
+      <div className="module-intro module-intro-reports relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 sm:p-7 rounded-3xl bg-gradient-to-br from-[var(--ui-surface)] via-[var(--ui-page)] to-[var(--ui-surface)] border border-[var(--ui-border)] shadow-2xl">
         <div className="absolute -top-20 -right-20 w-72 h-72 bg-[var(--ui-accent)]/15 rounded-full blur-[100px] pointer-events-none" />
         <div className="absolute right-6 bottom-4 opacity-10 pointer-events-none hidden md:block">
           <NavegandoLogo size={120} variant="symbol" />
@@ -156,7 +157,7 @@ export function ProductionReportsView() {
           <h1 className="text-2xl sm:text-3xl font-black font-heading text-foreground tracking-tight">
             Relatórios por Dia e Restaurante
           </h1>
-          <p className="text-xs sm:text-sm text-zinc-300 max-w-2xl leading-relaxed">
+          <p className="module-intro-copy text-xs sm:text-sm text-zinc-300 max-w-2xl leading-relaxed">
             Acompanhe em tempo real os pratos filmados pelos filmmakers, contagem de takes, ocorrências de cozinha, links de brutos no Google Drive e avaliação das diárias.
           </p>
         </div>
@@ -182,181 +183,6 @@ export function ProductionReportsView() {
         </div>
       </div>
 
-      {/* 2. STATS CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Gravações Relatadas</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-foreground font-heading">
-              {stats.relatoriosPreenchidos}
-            </span>
-            <span className="text-xs text-zinc-500">/ {stats.totalSessoes} sessoes</span>
-          </div>
-          <div className="w-full bg-[var(--ui-raised)] rounded-full h-1.5 mt-2 overflow-hidden">
-            <div
-              className="bg-emerald-500 h-full rounded-full transition-all"
-              style={{ width: `${stats.taxaPreenchimento}%` }}
-            />
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-1">
-            {stats.taxaPreenchimento}% de preenchimento
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Total de Takes Gravados</span>
-            <Camera className="w-4 h-4 text-[#38bdf8]" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-[#38bdf8] font-heading">
-              {stats.totalTakes}
-            </span>
-            <span className="text-xs text-zinc-400">takes</span>
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-3">
-            Média de {stats.mediaTakes} takes por visita ao restaurante
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Sessões Impecáveis</span>
-            <Star className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-amber-400 font-heading">
-              {stats.sessoesOtimas}
-            </span>
-            <span className="text-xs text-zinc-500">avaliações ótimas</span>
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-3">
-            Gravações sem atrasos nem imprevistos
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Restaurantes Atendidos</span>
-            <Building className="w-4 h-4 text-[var(--ui-accent)]" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-foreground font-heading">
-              {stats.restaurantesAtendidos}
-            </span>
-            <span className="text-xs text-zinc-500">com relatórios registrados</span>
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-3">
-            Restaurantes cadastrados na base central
-          </span>
-        </div>
-      </div>
-
-      {/* 3. BARRA DE FILTROS: DIA E CLIENTE */}
-      <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <span className="flex items-center gap-2 text-xs font-bold text-zinc-300 uppercase tracking-wider">
-            <Filter className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
-            <span>Filtrar Relatórios por Dia e Cliente</span>
-          </span>
-
-          {(selectedClientId !== 'all' || selectedDate || selectedFilmmakerId !== 'all' || statusFilter !== 'all' || searchTerm) && (
-            <button
-              type="button"
-              onClick={handleClearFilters}
-              className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-foreground transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>Limpar filtros</span>
-            </button>
-          )}
-        </div>
-
-        <div className={`grid grid-cols-1 sm:grid-cols-2 ${canManage ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2.5`}>
-          {/* Busca por Texto */}
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-3 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Buscar prato, equipamento..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl text-xs text-foreground placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
-            />
-          </div>
-
-          {/* Filtro por Cliente / Restaurante */}
-          <div>
-            <select
-              value={selectedClientId}
-              onChange={(e) => setSelectedClientId(e.target.value)}
-              className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
-            >
-              <option value="all">Todos os Restaurantes ({clients.length})</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Filtro por Dia / Data */}
-          <div>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                const nextDate = e.target.value;
-                setSelectedDate(nextDate);
-                if (nextDate && /^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
-                  const d = parseDateIso(nextDate);
-                  setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1, 12, 0, 0));
-                }
-              }}
-              className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
-              title="Filtrar por dia específico"
-            />
-          </div>
-
-          {/* Filtro por Filmmaker (apenas para gestores) */}
-          {canManage && (
-            <div>
-              <select
-                value={selectedFilmmakerId}
-                onChange={(e) => setSelectedFilmmakerId(e.target.value)}
-                className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
-              >
-                <option value="all">Todos os Filmmakers</option>
-                {employees
-                  .filter((e) => isFilmmaker(e))
-                  .map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.nome}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          )}
-
-          {/* Filtro por Status do Relatório */}
-          <div>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
-            >
-              <option value="all">Todos os Status</option>
-              <option value="preenchido">Relatórios Preenchidos</option>
-              <option value="pendente">Relatórios Pendentes</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
       {/* 4. LISTA DE CARDS OU AGENDA DE RELATÓRIOS POR DIA */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 px-1">
@@ -364,7 +190,7 @@ export function ProductionReportsView() {
             Exibindo <strong>{filteredEvents.length}</strong> relatórios de gravação
             {selectedDate ? ` no dia ${selectedDate.split('-').reverse().join('/')}` : ''}
           </span>
-          <ViewStyleToggle value={viewStyle} onChange={setViewStyle} />
+          <ViewStyleToggle value={viewStyle} onChange={setViewStyle} agendaFirst />
         </div>
 
         {viewStyle === 'agenda' ? (
@@ -374,11 +200,16 @@ export function ProductionReportsView() {
             currentMonth={calendarMonth}
             onChangeMonth={setCalendarMonth}
             selectedDayIso={selectedDate || undefined}
-            onSelectDay={(dayIso) => setSelectedDate((prev) => (prev === dayIso ? '' : dayIso))}
+            onSelectDay={setSelectedDate}
             legend={[
               { tone: 'red', label: 'Relatório pendente' },
               { tone: 'green', label: 'Relatório preenchido' },
             ]}
+            isEventComplete={ev => Boolean(ev.relatorio_filmmaker?.preenchido)}
+            getEventDetails={ev => {
+              const names = (ev.assigned_employee_ids || []).map(id => employees.find(employee => employee.id === id)?.nome).filter(Boolean);
+              return names.length ? `Equipe escalada: ${names.join(', ')}` : 'Equipe não definida';
+            }}
             getEventTone={(ev) =>
               ev.relatorio_filmmaker?.preenchido
                 ? { tone: 'green', badgeText: 'Relatório preenchido' }
@@ -594,6 +425,181 @@ export function ProductionReportsView() {
           </div>
         )}
       </div>
+      {/* 2. STATS CARDS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
+          <div className="flex items-center justify-between text-zinc-400 text-xs">
+            <span>Gravações Relatadas</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl sm:text-3xl font-black text-foreground font-heading">
+              {stats.relatoriosPreenchidos}
+            </span>
+            <span className="text-xs text-zinc-500">/ {stats.totalSessoes} sessoes</span>
+          </div>
+          <div className="w-full bg-[var(--ui-raised)] rounded-full h-1.5 mt-2 overflow-hidden">
+            <div
+              className="bg-emerald-500 h-full rounded-full transition-all"
+              style={{ width: `${stats.taxaPreenchimento}%` }}
+            />
+          </div>
+          <span className="text-[10px] text-zinc-400 mt-1">
+            {stats.taxaPreenchimento}% de preenchimento
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
+          <div className="flex items-center justify-between text-zinc-400 text-xs">
+            <span>Total de Takes Gravados</span>
+            <Camera className="w-4 h-4 text-[#38bdf8]" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl sm:text-3xl font-black text-[#38bdf8] font-heading">
+              {stats.totalTakes}
+            </span>
+            <span className="text-xs text-zinc-400">takes</span>
+          </div>
+          <span className="text-[10px] text-zinc-400 mt-3">
+            Média de {stats.mediaTakes} takes por visita ao restaurante
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
+          <div className="flex items-center justify-between text-zinc-400 text-xs">
+            <span>Sessões Impecáveis</span>
+            <Star className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl sm:text-3xl font-black text-amber-400 font-heading">
+              {stats.sessoesOtimas}
+            </span>
+            <span className="text-xs text-zinc-500">avaliações ótimas</span>
+          </div>
+          <span className="text-[10px] text-zinc-400 mt-3">
+            Gravações sem atrasos nem imprevistos
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
+          <div className="flex items-center justify-between text-zinc-400 text-xs">
+            <span>Restaurantes Atendidos</span>
+            <Building className="w-4 h-4 text-[var(--ui-accent)]" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl sm:text-3xl font-black text-foreground font-heading">
+              {stats.restaurantesAtendidos}
+            </span>
+            <span className="text-xs text-zinc-500">com relatórios registrados</span>
+          </div>
+          <span className="text-[10px] text-zinc-400 mt-3">
+            Restaurantes cadastrados na base central
+          </span>
+        </div>
+      </div>
+
+      {/* 3. BARRA DE FILTROS: DIA E CLIENTE */}
+      <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <span className="flex items-center gap-2 text-xs font-bold text-zinc-300 uppercase tracking-wider">
+            <Filter className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
+            <span>Filtrar Relatórios por Dia e Cliente</span>
+          </span>
+
+          {(selectedClientId !== 'all' || selectedDate || selectedFilmmakerId !== 'all' || statusFilter !== 'all' || searchTerm) && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-foreground transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Limpar filtros</span>
+            </button>
+          )}
+        </div>
+
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${canManage ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2.5`}>
+          {/* Busca por Texto */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-3 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Buscar prato, equipamento..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl text-xs text-foreground placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
+            />
+          </div>
+
+          {/* Filtro por Cliente / Restaurante */}
+          <div>
+            <select
+              value={selectedClientId}
+              onChange={(e) => setSelectedClientId(e.target.value)}
+              className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
+            >
+              <option value="all">Todos os Restaurantes ({clients.length})</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Filtro por Dia / Data */}
+          <div>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                setSelectedDate(nextDate);
+                if (nextDate && /^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+                  const d = parseDateIso(nextDate);
+                  setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1, 12, 0, 0));
+                }
+              }}
+              className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
+              title="Filtrar por dia específico"
+            />
+          </div>
+
+          {/* Filtro por Filmmaker (apenas para gestores) */}
+          {canManage && (
+            <div>
+              <select
+                value={selectedFilmmakerId}
+                onChange={(e) => setSelectedFilmmakerId(e.target.value)}
+                className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
+              >
+                <option value="all">Todos os Filmmakers</option>
+                {employees
+                  .filter((e) => isFilmmaker(e))
+                  .map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nome}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+
+          {/* Filtro por Status do Relatório */}
+          <div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)] cursor-pointer"
+            >
+              <option value="all">Todos os Status</option>
+              <option value="preenchido">Relatórios Preenchidos</option>
+              <option value="pendente">Relatórios Pendentes</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       {newReportOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 p-4 flex items-center justify-center" onKeyDown={event => { if (event.key === 'Escape') setNewReportOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-label="Novo relatório" className="w-full max-w-lg max-h-[80dvh] overflow-y-auto rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 space-y-4">

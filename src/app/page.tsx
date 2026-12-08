@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { canUserAccessView } from '@/lib/auth-users';
 import { IS_DEMO } from '@/lib/app-mode';
 import { ProductionLogin } from '@/components/auth/ProductionLogin';
 import { WorkspaceStatus } from '@/components/layout/WorkspaceStatus';
@@ -17,6 +18,7 @@ import { ReembolsosView } from '@/components/reembolsos/ReembolsosView';
 import { FeedbackView } from '@/components/feedback/FeedbackView';
 import { ClientsView } from '@/components/clients/ClientsView';
 import { BackupSafetyView } from '@/components/backup/BackupSafetyView';
+import { ContentAnalyticsView } from '@/components/content/ContentAnalyticsView';
 import { MonthView } from '@/components/agenda/MonthView';
 import { WeekView } from '@/components/agenda/WeekView';
 import { RosterView } from '@/components/agenda/RosterView';
@@ -34,7 +36,7 @@ import { PontoModal } from '@/components/modals/PontoModal';
 import { DeliverableModal } from '@/components/modals/DeliverableModal';
 import { ClientModal } from '@/components/modals/ClientModal';
 import { CommandPaletteModal } from '@/components/modals/CommandPaletteModal';
-import { CheckCircle2, Calendar, Columns, Table2, UserCheck, Camera, Plus, Building, FolderOpen, ChevronDown, Search, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Calendar, Columns, Table2, UserCheck, Camera, Plus, Building, FolderOpen, ChevronDown, Search, X } from 'lucide-react';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { EmployeeBadge } from '@/components/agenda/EmployeeBadge';
 
@@ -42,6 +44,8 @@ function AgendaMainContent() {
   const {
     currentView,
     setCurrentView,
+    goBackView,
+    canGoBackView,
     isAuthenticated,
     isDataSaved,
     syncStatus,
@@ -143,17 +147,24 @@ function AgendaMainContent() {
       <div ref={workspaceScroll} className="crm-content flex-1 flex flex-col min-w-0 overflow-y-auto relative z-10" inert={isMobileNavOpen}>
         {/* Barra Superior de Status & Breadcrumb com Glassmorphism */}
         <header className="crm-header h-14 border-b border-[var(--ui-border)] bg-[var(--ui-page)]/85 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between sticky top-0 z-20">
-          <div className="crm-breadcrumb flex items-center gap-2 text-xs min-w-0">
-            <button type="button" onClick={goHome} className="lg:hidden -ml-1 min-h-11 min-w-11 shrink-0 rounded-xl px-2 text-xs font-semibold text-[var(--ui-accent)]" aria-label="Ir para o início">Início</button>
-            <NavegandoLogo className="crm-header-logo" variant="symbol" size="sm" />
+          <div className="mobile-context-header lg:hidden">
+            <button type="button" onClick={goBackView} disabled={!canGoBackView} aria-label="Voltar à tela anterior" className="mobile-context-back disabled:opacity-30"><ArrowLeft size={18} /><span>Voltar</span></button>
+            <button type="button" onClick={goHome} className="mobile-context-brand" aria-label="Navegando marketing — início">Navegando marketing</button>
+            <button type="button" onClick={goHome} className="mobile-context-logo" aria-label="Ir ao início"><NavegandoLogo variant="symbol" size="sm" /></button>
+          </div>
+          <div className="crm-breadcrumb hidden lg:flex items-center gap-2 text-xs min-w-0">
+            {canGoBackView && <button type="button" onClick={goBackView} className="min-h-11 min-w-11 shrink-0 rounded-xl flex items-center justify-center text-[var(--ui-accent)] hover:bg-white/5" aria-label="Voltar à tela anterior" title="Voltar"><ArrowLeft size={18} /></button>}
+            <button type="button" onClick={goHome} className="hidden -ml-1 min-h-11 min-w-11 shrink-0 rounded-xl px-2 text-xs font-semibold text-[var(--ui-accent)]" aria-label="Ir para o início">Início</button>
+            <button type="button" onClick={goHome} className="lg:hidden min-h-11 text-sm font-bold whitespace-nowrap" aria-label="Navegando marketing — início">Navegando marketing</button>
+            <NavegandoLogo className="crm-header-logo hidden lg:block" variant="symbol" size="sm" />
             <span className="font-extrabold text-[var(--ui-accent)] tracking-wider hidden sm:inline text-[11px]">NAVEGANDO MKT</span>
             <span className="text-zinc-700 hidden sm:inline">/</span>
-            <span className="crm-current-view font-bold text-foreground truncate text-xs sm:text-sm">
+            <span className="crm-current-view hidden lg:block font-bold text-foreground truncate text-xs sm:text-sm">
               {currentView === 'home' && 'Visão geral'}
               {currentView === 'dashboard' && 'Indicadores'}
               {currentView === 'mes' && 'Agenda Mensal'}
               {currentView === 'semana' && 'Agenda Semanal'}
-              {currentView === 'escala' && 'Escala da Equipe'}
+              {currentView === 'escala' && 'Agenda da equipe'}
               {currentView === 'minha-agenda' && 'Minha Agenda'}
               {currentView === 'ponto' && 'Ponto & GPS'}
               {currentView === 'banco-horas' && 'Banco de Horas'}
@@ -162,16 +173,17 @@ function AgendaMainContent() {
               {currentView === 'reembolsos' && 'Reembolsos'}
               {currentView === 'feedback' && 'Feedback'}
               {currentView === 'clientes' && 'Restaurantes'}
+              {currentView === 'metricas-reels' && 'Análise de Conteúdo'}
               {currentView === 'financeiro' && 'Controle Financeiro'}
               {currentView === 'whatsapp' && 'Automação WhatsApp D-1'}
               {currentView === 'backups' && 'Segurança & Backup'}
             </span>
           </div>
 
-          <div className="crm-header-actions flex items-center gap-2 sm:gap-3">
+          <div className="crm-header-actions hidden lg:flex items-center gap-2 sm:gap-3">
             <DesignSelector />
             {/* Menu de Ação Rápida: + Criar com gradiente Navegando */}
-            <div className="relative">
+            <div className={userRole === 'admin' ? 'hidden lg:block relative' : 'hidden'}>
               <button
                 type="button"
                 onClick={() => userRole==='admin' ? setIsQuickActionOpen(!isQuickActionOpen) : openPontoModal()}
@@ -257,7 +269,7 @@ function AgendaMainContent() {
             {/* Avatar do Usuário */}
             {currentMember && (
               <div className="flex items-center gap-1.5">
-                <EmployeeBadge employee={currentMember} size="sm" showName={false} />
+                <span className="hidden lg:inline-flex"><EmployeeBadge employee={currentMember} size="sm" showName={false} /></span>
               </div>
             )}
 
@@ -266,6 +278,7 @@ function AgendaMainContent() {
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>{isDataSaved ? 'Sistema Operacional Ativo' : 'Salvando alterações...'}</span>
             </div>
+            <button type="button" onClick={goHome} className="lg:hidden flex min-h-11 min-w-11 items-center justify-center" aria-label="Ir ao início"><NavegandoLogo variant="symbol" size="sm" /></button>
           </div>
         </header>
 
@@ -303,14 +316,14 @@ function AgendaMainContent() {
                     <Columns className="w-3.5 h-3.5" />
                     <span>Semana</span>
                   </button>
-                  <button
+                  {canUserAccessView(currentMember?.funcao, 'escala', loggedEmployeeId) && (<button
                     type="button"
                     onClick={() => setCurrentView('escala')}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap text-zinc-400 hover:text-foreground"
                   >
                     <Table2 className="w-3.5 h-3.5" />
                     <span>Escala da Equipe</span>
-                  </button>
+                  </button>)}
                   <button
                     type="button"
                     onClick={() => setCurrentView('minha-agenda')}
@@ -325,7 +338,7 @@ function AgendaMainContent() {
                   </button>
                 </div>
 
-                <div className={currentView === 'mes' ? 'hidden sm:block' : ''}><DateNavigator /></div>
+                <div className={currentView === 'mes' || currentView === 'minha-agenda' ? 'hidden lg:block' : ''}><DateNavigator /></div>
               </div>
 
               {/* Barra de Pesquisa + Filtro por Funcionário e Legenda */}
@@ -383,6 +396,7 @@ function AgendaMainContent() {
             {currentView === 'reembolsos' && <ReembolsosView />}
             {currentView === 'feedback' && <FeedbackView />}
             {currentView === 'clientes' && <ClientsView />}
+            {currentView === 'metricas-reels' && <ContentAnalyticsView />}
             {currentView === 'backups' && <BackupSafetyView />}
             {currentView === 'financeiro' && <FinancialControlView />}
             {currentView === 'whatsapp' && <WhatsAppAutomationView />}

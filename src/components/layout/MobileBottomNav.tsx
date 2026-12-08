@@ -1,16 +1,17 @@
 'use client';
 import { useAgenda, type AgendaView } from '@/context/AgendaContext';
 import { canUserAccessView } from '@/lib/auth-users';
+import { MobileNavIcon, type MobileNavIconName } from './MobileNavIcon';
 
 export function MobileBottomNav({ onOpenMenu, menuOpen }: { onOpenMenu: () => void; menuOpen: boolean }) {
   const { currentView, setCurrentView, canManage, employees, loggedEmployeeId } = useAgenda();
   const role = employees.find(employee => employee.id === loggedEmployeeId)?.funcao;
   const agendaView = canManage ? 'mes' : 'minha-agenda';
-  const shortcuts: { view: AgendaView; label: string; icon: string; active: boolean }[] = [
-    { view: 'relatorios', label: 'Relatórios', icon: '/icons/mobile-nav/relatorios.png', active: currentView === 'relatorios' },
-    { view: agendaView, label: 'Agenda', icon: '/icons/mobile-nav/agenda.png', active: ['mes', 'semana', 'escala', 'minha-agenda'].includes(currentView) },
-    { view: 'ponto', label: 'Ponto', icon: '/icons/mobile-nav/ponto.png', active: currentView === 'ponto' },
-    { view: 'reembolsos', label: 'Reembolsos', icon: '/icons/mobile-nav/reembolsos.png', active: currentView === 'reembolsos' },
+  const shortcuts: { view: AgendaView; label: string; icon: MobileNavIconName; active: boolean }[] = [
+    { view: 'relatorios', label: 'Relatórios', icon: 'relatorios', active: currentView === 'relatorios' },
+    { view: agendaView, label: 'Agenda', icon: 'agenda', active: ['mes', 'semana', 'escala', 'minha-agenda'].includes(currentView) },
+    { view: 'ponto', label: 'Ponto', icon: 'ponto', active: currentView === 'ponto' },
+    { view: 'reembolsos', label: 'Reembolsos', icon: 'reembolsos', active: currentView === 'reembolsos' },
   ];
   const allowed = shortcuts.filter(item => canUserAccessView(role, item.view));
 
@@ -33,14 +34,7 @@ export function MobileBottomNav({ onOpenMenu, menuOpen }: { onOpenMenu: () => vo
             WebkitTextFillColor: item.active ? '#55c4d5' : '#eef7fa',
           }}
         >
-          <img
-            src={item.icon}
-            alt=""
-            aria-hidden="true"
-            width={22}
-            height={22}
-            className="mobile-nav-icon"
-          />
+          <MobileNavIcon name={item.icon} active={item.active} className="mobile-nav-icon" />
           <span className="mobile-nav-label">{item.label}</span>
         </button>
       ))}
@@ -55,14 +49,7 @@ export function MobileBottomNav({ onOpenMenu, menuOpen }: { onOpenMenu: () => vo
           WebkitTextFillColor: menuOpen ? '#55c4d5' : '#eef7fa',
         }}
       >
-        <img
-          src="/icons/mobile-nav/menu.png"
-          alt=""
-          aria-hidden="true"
-          width={22}
-          height={22}
-          className="mobile-nav-icon"
-        />
+        <MobileNavIcon name="menu" active={menuOpen} className="mobile-nav-icon" />
         <span className="mobile-nav-label">Menu</span>
       </button>
     </nav>

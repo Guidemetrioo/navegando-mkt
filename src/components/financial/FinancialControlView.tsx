@@ -275,7 +275,7 @@ export function FinancialControlView() {
                 Apenas Gestores
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1 max-w-2xl">
+            <p className="module-intro-copy text-xs sm:text-sm text-zinc-400 mt-1 max-w-2xl">
               Gestão central de receitas de mensalidades, gastos operacionais da agência, folha salarial por hierarquia e auditoria de reembolsos de gravações.
             </p>
           </div>

@@ -116,7 +116,7 @@ export function WhatsAppAutomationView() {
                 {whatsappConfig.conectado ? 'Bot Conectado' : 'Desconectado'}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1 max-w-2xl">
+            <p className="module-intro-copy text-xs sm:text-sm text-zinc-400 mt-1 max-w-2xl">
               Disparo automático de mensagens na véspera (D-1) para clientes confirmarem a gravação. Respostas dos clientes atualizam o status da agenda automaticamente.
             </p>
           </div>

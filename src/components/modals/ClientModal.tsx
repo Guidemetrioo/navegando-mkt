@@ -24,6 +24,7 @@ export function ClientModal() {
   const [status, setStatus] = useState<'ativo' | 'onboarding' | 'pausado'>('ativo');
   const [plano, setPlano] = useState('');
   const [metaReelsMensal, setMetaReelsMensal] = useState<number>(8);
+  const [metaViewsVideo, setMetaViewsVideo] = useState<number>(10000);
   const [valorMensalidade, setValorMensalidade] = useState<number>(3800);
   const [cardapioLink, setCardapioLink] = useState('');
   const [briefing, setBriefing] = useState('');
@@ -42,6 +43,7 @@ export function ClientModal() {
         setStatus(editingClient.status || 'ativo');
         setPlano(editingClient.plano || '');
         setMetaReelsMensal(editingClient.meta_reels_mensal ?? 8);
+        setMetaViewsVideo(editingClient.meta_views_video ?? 10000);
         setValorMensalidade(editingClient.valor_mensalidade ?? 0);
         setCardapioLink(editingClient.cardapio_link || '');
         setBriefing(editingClient.briefing || '');
@@ -56,6 +58,7 @@ export function ClientModal() {
         setStatus('ativo');
         setPlano('');
         setMetaReelsMensal(8);
+        setMetaViewsVideo(10000);
         setValorMensalidade(0);
         setCardapioLink('');
         setBriefing('');
@@ -84,6 +87,7 @@ export function ClientModal() {
       status,
       plano: plano.trim() || undefined,
       meta_reels_mensal: metaReelsMensal || 8,
+      meta_views_video: metaViewsVideo > 0 ? metaViewsVideo : undefined,
       valor_mensalidade: valorMensalidade || 0,
       cardapio_link: cardapioLink.trim() || undefined,
       briefing: briefing.trim() || undefined,
@@ -162,6 +166,21 @@ export function ClientModal() {
                 placeholder="@lebife.oficial"
                 value={instagramHandle}
                 onChange={(e) => setInstagramHandle(e.target.value)}
+                className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-foreground placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-zinc-300 mb-1">
+                Meta de Views por Vídeo (Análise de Conteúdo)
+              </label>
+              <input
+                type="number"
+                min={100}
+                step={500}
+                placeholder="10000"
+                value={metaViewsVideo}
+                onChange={(e) => setMetaViewsVideo(Number(e.target.value) || 0)}
                 className="w-full bg-[var(--ui-raised)] border border-[var(--ui-border)] rounded-xl px-3 py-2 text-foreground placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
               />
             </div>

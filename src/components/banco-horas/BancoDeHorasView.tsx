@@ -10,7 +10,7 @@ import {
   calculateEmployeeMonthlyTimeBank,
   formatDurationHoursMinutes,
 } from '@/lib/clt-roster-engine';
-import { Plus, Download, ShieldCheck, SlidersHorizontal, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Plus, Download, SlidersHorizontal, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
 export function BancoDeHorasView() {
   const {
@@ -194,25 +194,7 @@ export function BancoDeHorasView() {
           1. CABEÇALHO DO BANCO DE HORAS (42H SEMANAIS + SEGURANÇA DE DADOS)
           ================================================================= */}
       <div className="p-4 sm:p-5 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[var(--ui-accent)]/15 text-[var(--ui-accent)] border border-[var(--ui-accent)]/30">
-              Banco de Horas • Teto 42h Semanais (EC 141/2026)
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3" />
-              {isDataSaved
-                ? 'Dados Salvos Automaticamente (Zero Perda)'
-                : 'Sincronizando banco de horas...'}
-            </span>
-          </div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-foreground font-heading mt-1">
-            Banco de Horas & Controle de Jornada (42h/Semana) — {monthName} {year}
-          </h2>
-          <p className="text-xs text-zinc-400">
-            Acompanhe quanto cada funcionário trabalhou na semana, quanto passou ou faltou para completar as <strong>42 horas semanais</strong> e faça compensações manuais auditáveis.
-          </p>
-        </div>
+        <h2 className="text-lg font-extrabold">Banco de horas</h2>
 
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Seletor de Mês */}
@@ -256,41 +238,6 @@ export function BancoDeHorasView() {
               <span>Compensar / Ajustar Horas</span>
             </button>
           )}
-        </div>
-      </div>
-
-      {/* =================================================================
-          2. EXPLICAÇÃO TRANSPARENTE DAS EQUAÇÕES (EXTERNOS VS INTERNOS)
-          ================================================================= */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[#38bdf8]/30 flex items-start gap-3">
-
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#38bdf8]">
-              Equação de Campo • Funcionários Externos (Filmmakers & Modelos)
-            </span>
-            <h4 className="text-xs sm:text-sm font-extrabold text-foreground">
-              Início no 1º Restaurante → Término no Último Restaurante do Dia
-            </h4>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Quando há mais de uma gravação no dia, a jornada começa no <strong>primeiro restaurante</strong> e termina no <strong>último restaurante</strong>. Todo o <strong>tempo de locomoção entre os restaurantes</strong> é somado automaticamente como hora trabalhada (Art. 4º e 58 da CLT).
-            </p>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-purple-500/30 flex items-start gap-3">
-
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-400">
-              Equação Escritório • Funcionários Internos (CLT Sede)
-            </span>
-            <h4 className="text-xs sm:text-sm font-extrabold text-foreground">
-              Entrada na Sede → Saída do Expediente (Descontando Intervalo)
-            </h4>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Calculado a partir das batidas de ponto de Entrada e Saída na agência (descontando 1h de intervalo para refeição e descanso conforme Art. 71 da CLT), comparado à meta de <strong>42h semanais</strong>.
-            </p>
-          </div>
         </div>
       </div>
 

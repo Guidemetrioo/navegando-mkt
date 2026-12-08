@@ -3,7 +3,7 @@ import { todayInSaoPaulo } from '@/lib/date-utils';
 
 import React, { useState } from 'react';
 import { useAgenda, AgendaView } from '@/context/AgendaContext';
-import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Sparkles, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Clock, LogOut, MessageSquarePlus } from 'lucide-react';
+import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Clock, LogOut, MessageSquarePlus, BarChart3 } from 'lucide-react';
 import { canUserAccessView } from '@/lib/auth-users';
 import { NavegandoLogo } from '../brand/NavegandoLogo';
 
@@ -139,6 +139,11 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
           label: 'Restaurantes',
           icon: Building,
         },
+        {
+          id: 'metricas-reels',
+          label: 'Análise de Conteúdo',
+          icon: BarChart3,
+        },
       ],
     },
     ...(canManage || isViewerOnly
@@ -173,7 +178,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
   const orderedGroups: { groupTitle: string; ids: AgendaView[] }[] = [
     { groupTitle: 'Visão geral', ids: ['home', 'dashboard'] },
     { groupTitle: 'Produção', ids: ['mes', 'escala', 'minha-agenda', 'ponto', 'banco-horas', 'relatorios', 'briefing'] },
-    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'financeiro', 'clientes'] },
+    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'metricas-reels', 'financeiro', 'clientes'] },
     { groupTitle: 'Sistema', ids: ['backups'] },
   ];
   const controlGroups: NavGroup[] = orderedGroups.map(group => ({
@@ -207,16 +212,9 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
         {/* 1. TOPO: Branding da Agência Navegando MKT */}
         <div className="p-4 border-b border-[var(--ui-border)] flex items-center justify-between">
           {!isCollapsed ? (
-            <div className="flex flex-col gap-1 min-w-0">
-              <NavegandoLogo variant="horizontal" size="md" showTagline withGlow={false} />
-              {currentMember?.funcao === 'modelo' && (
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--ui-accent)]/15 text-[var(--ui-accent)] border border-[var(--ui-accent)]/30 flex items-center gap-1">
-                    <Sparkles className="w-2.5 h-2.5" />
-                    #influencer gastronômica
-                  </span>
-                </div>
-              )}
+            <div className="flex items-center gap-2 min-w-0">
+              <NavegandoLogo variant="symbol" size="sm" withGlow={false} />
+              <span className="text-sm font-bold">Navegando marketing</span>
             </div>
           ) : (
             <div className="mx-auto">

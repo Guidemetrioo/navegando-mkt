@@ -32,6 +32,7 @@ export interface Client {
   status?: 'ativo' | 'onboarding' | 'pausado';
   plano?: string; // Ex: 'Gastro Pro (8 Reels + 4 Carrosséis)'
   meta_reels_mensal?: number; // Meta de reels por mês contratada
+  meta_views_video?: number; // Meta média de views por vídeo/Reel desejada pela agência
   valor_mensalidade?: number; // Valor mensal do contrato
   cardapio_link?: string; // Link direto do cardápio digital
   briefing?: string; // Diretrizes estéticas, cores, estilo dos vídeos

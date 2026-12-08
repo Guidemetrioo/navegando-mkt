@@ -37,7 +37,8 @@ export function WeekView() {
           return (
             <div
               key={iso}
-              className={`flex flex-col rounded-2xl border transition-all p-3 min-h-[220px] ${
+              data-today={isToday} data-past={isPast}
+              className={`week-priority-day flex flex-col rounded-2xl border transition-all p-3 min-h-[220px] ${
                 isToday
                   ? 'border-2 border-[var(--ui-accent)] bg-[var(--ui-accent)]/[0.06] ring-1 ring-[var(--ui-accent)]/30 shadow-lg shadow-[var(--ui-accent)]/15'
                   : isPast

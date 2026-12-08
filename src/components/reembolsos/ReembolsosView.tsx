@@ -165,9 +165,9 @@ export function ReembolsosView() {
   }, [allDespesasGravacao, canManage, loggedEmployeeId]);
 
   return (
-    <div className="w-full flex flex-col gap-6 animate-in fade-in duration-200">
+    <div className="reembolso-page w-full flex flex-col gap-6 animate-in fade-in duration-200">
       {/* 1. CABEÇALHO COM IDENTIFICAÇÃO DE PERMISSÃO */}
-      <div className="p-5 sm:p-6 rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
+      <div className="reembolso-intro p-5 sm:p-6 rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
         <div className="flex items-start sm:items-center gap-3.5">
 
           <div>
@@ -187,7 +187,7 @@ export function ReembolsosView() {
       </div>
 
       {/* 2. RESUMO RÁPIDO (TOTAIS DO GESTOR OU TOTAIS INDIVIDUAIS DO FUNCIONÁRIO) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="reembolso-stats grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex items-center justify-between">
           <div>
             <span className="text-[11px] text-zinc-400 uppercase font-bold block">
@@ -229,11 +229,11 @@ export function ReembolsosView() {
       </div>
 
       {/* 3. ÁREA PRINCIPAL: FORMULÁRIO DE 3 CAMPOS + LISTA DE REEMBOLSOS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="reembolso-main grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* COLUNA ESQUERDA (5 cols): FORMULÁRIO DIRETO DE 3 CAMPOS */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 p-5 sm:p-6 rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-lg space-y-5"
+          className="reembolso-form lg:col-span-5 p-5 sm:p-6 rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-lg space-y-5"
         >
           <div className="border-b border-[var(--ui-border)] pb-3">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--ui-accent)] flex items-center gap-1">
@@ -377,7 +377,7 @@ export function ReembolsosView() {
         </form>
 
         {/* COLUNA DIREITA (7 cols): HISTÓRICO DE REEMBOLSOS */}
-        <div className="lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] space-y-4">
+        <div className="reembolso-history lg:col-span-7 p-5 sm:p-6 rounded-3xl bg-[var(--ui-surface)] border border-[var(--ui-border)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-4">
             <div>
               <h3 className="text-base sm:text-lg font-black text-foreground">

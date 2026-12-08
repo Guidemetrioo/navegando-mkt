@@ -3,7 +3,8 @@ import { isFilmmaker } from '@/lib/team-functions';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
-import { todayInSaoPaulo } from '@/lib/date-utils';
+import { compareOperationalDates } from '@/lib/calendar-focus';
+import { todayInSaoPaulo, parseDateIso } from '@/lib/date-utils';
 import { isEventAssignedToMember } from '@/lib/workspace';
 import { EventItem, EVENT_TYPE_LABELS, Employee } from '@/types/database';
 import { EmployeeBadge } from '../agenda/EmployeeBadge';
@@ -200,7 +201,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewStyle, setViewStyle] = useState<'cards' | 'agenda'>('cards');
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => parseDateIso(todayInSaoPaulo()));
   const [createComposerOpen, setCreateComposerOpen] = useState(false);
   const [composerEventId, setComposerEventId] = useState('');
   const [composerDrafts, setComposerDrafts] = useState<EditableVideoDraft[]>([]);
@@ -413,7 +414,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         if (myPast) return myPast;
       }
       return group.find((event) => event.data >= today) || group[group.length - 1];
-    });
+    }).sort((a,b) => compareOperationalDates(a.data,b.data,today) || a.hora_inicio.localeCompare(b.hora_inicio));
   }, [filteredEvents, isModelMember, loggedEmployeeId]);
 
   const activeEvent = useMemo(
@@ -1348,11 +1349,11 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   // ============================================================================
   if (!activeEvent) {
     return (
-      <div className="space-y-6">
+      <div className="briefing-page space-y-6">
         {renderModelReadOnlyBanner()}
 
         {/* Cabeçalho e Resumo */}
-        <div className="p-5 sm:p-6 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="briefing-overview p-5 sm:p-6 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ui-accent)] mb-1">
               {briefingMode === 'edicao' ? (
@@ -1380,7 +1381,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
           </div>
 
           {/* Indicadores Rápidos */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="briefing-summary flex flex-wrap items-center gap-2.5">
             <div className="px-3.5 py-2 rounded-xl bg-[var(--ui-page)] border border-[var(--ui-border)] flex items-center gap-2.5">
               <Calendar className="w-4 h-4 text-zinc-400" />
               <div>
@@ -1423,7 +1424,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         {/* Barra de Filtros */}
         <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 xl:flex-row xl:items-center">
           <div className={`grid w-full min-w-0 grid-cols-2 items-stretch gap-2 xl:w-[34rem] xl:shrink-0 ${canManage ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
-          <div className="relative h-11 min-w-0">
+          <div className={`relative h-11 min-w-0 ${!canManage ? 'col-span-2 xl:col-span-1' : ''}`}>
             <button
               type="button"
               onClick={() => setFiltersOpen((prev) => !prev)}
@@ -1493,7 +1494,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                 className="h-11 w-full min-w-0 pl-9 pr-3.5 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] text-xs text-foreground focus:outline-none focus:border-[var(--ui-accent)]"
               />
             </div>
-            <div className="[&>div]:h-11 [&_button]:h-8"><ViewStyleToggle value={viewStyle} onChange={setViewStyle} /></div>
+            <div className="briefing-view-toggle self-end [&>div]:h-11 [&_button]:h-8"><ViewStyleToggle value={viewStyle} onChange={setViewStyle} /></div>
           </div>
         </div>
 
@@ -1663,7 +1664,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                       handleOpenEventBriefing(ev);
                     }
                   }}
-                  className={`group min-w-0 rounded-2xl p-4 sm:p-5 bg-[var(--ui-surface)] transition-all cursor-pointer flex flex-col justify-between gap-4 hover:-translate-y-0.5 shadow-lg ${
+                  className={`briefing-restaurant-card group min-w-0 rounded-2xl p-4 sm:p-5 bg-[var(--ui-surface)] transition-all cursor-pointer flex flex-col justify-between gap-4 hover:-translate-y-0.5 shadow-lg ${
                     isApproved
                       ? 'border-2 border-[#38bdf8] ring-2 ring-[#38bdf8]/35 bg-[#38bdf8]/[0.03] shadow-[0_0_28px_rgba(56,189,248,0.22)] hover:border-sky-300'
                       : done
@@ -1758,7 +1759,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                     </div>
 
                     {/* Data e Horário do Compromisso */}
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-300 bg-[var(--ui-page)] px-3 py-2 rounded-xl border border-[var(--ui-border)]">
+                    <div className="briefing-card-date flex flex-wrap items-center gap-3 text-xs text-zinc-300 bg-[var(--ui-page)] px-3 py-2 rounded-xl border border-[var(--ui-border)]">
                       <span className="flex items-center gap-1.5 font-semibold">
                         <Calendar className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
                         {fmtDate(ev.data)}
@@ -1772,7 +1773,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
                     {/* Resumo dos Vídeos ou Chamada para Preencher */}
                     {done && parsedPreview.length > 0 ? (
-                      <div className="space-y-1.5 pt-1">
+                      <div className="briefing-card-preview space-y-1.5 pt-1">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                           {briefingMode === 'edicao' ? 'Vídeos para edição:' : 'Vídeos planejados:'}
                         </div>
@@ -1800,7 +1801,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                         )}
                       </div>
                     ) : (
-                      <div className="p-3 rounded-xl border border-dashed border-amber-500/30 bg-amber-500/5 text-xs text-amber-200/90 flex items-center gap-2">
+                      <div className="briefing-card-empty p-3 rounded-xl border border-dashed border-amber-500/30 bg-amber-500/5 text-xs text-amber-200/90 flex items-center gap-2">
                         <FileText className="w-4 h-4 text-amber-400 shrink-0" />
                         <span>
                           {isReadOnly
@@ -1830,7 +1831,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 flex-wrap self-end sm:self-auto">
+                    <div className="briefing-card-actions flex items-center gap-2 flex-wrap self-end sm:self-auto">
                       {/* Botões exclusivos para Gabriela e Larissa: Validar Briefing e Ajustar */}
                       {canApproveBriefing && (
                         <>
@@ -1962,12 +1963,12 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     employees.find((e) => e.id === selectedEditorModelId) || activeEditorModels[0] || null;
 
   return (
-    <div className="space-y-6">
+    <div className="briefing-page space-y-6">
       {renderModelReadOnlyBanner()}
 
       {/* Barra Superior do Compromisso Selecionado */}
       <div
-        className={`p-4 sm:p-6 rounded-2xl bg-[var(--ui-surface)] flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all ${
+        className={`briefing-editor-header p-4 sm:p-6 rounded-2xl bg-[var(--ui-surface)] flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all ${
           isCurrentlyApproved
             ? 'border-2 border-[#38bdf8] ring-2 ring-[#38bdf8]/30 shadow-[0_0_28px_rgba(56,189,248,0.18)]'
             : 'border border-[var(--ui-border)]'
@@ -2052,7 +2053,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         </div>
 
         {/* Ações Principais do Briefing */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="briefing-editor-actions flex flex-wrap items-center gap-2.5">
           {canApproveBriefing && (
             <>
               <button
@@ -2066,7 +2067,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                 title="Exclusivo Gabriela e Larissa: Validar todos os cards deste briefing (borda azul)"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>{isCurrentlyApproved ? 'Briefing Validado ✓' : 'Validar Briefing'}</span>
+                <span>{isCurrentlyApproved ? 'Validado' : 'Validar'}</span>
               </button>
 
               <button
@@ -2094,7 +2095,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
           <button
             type="button"
             onClick={() => setShowPdfPreview((v) => !v)}
-            className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+            className="briefing-mobile-secondary px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
           >
             <Eye className="w-4 h-4 text-[var(--ui-accent)]" />
             <span>{showPdfPreview ? 'Ocultar Documento A4' : 'Ver Documento A4'}</span>
@@ -2104,7 +2105,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             type="button"
             onClick={() => handleDownloadOrSharePdf('download')}
             disabled={isGeneratingPdf || parsedPreviewItems.length === 0}
-            className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="briefing-mobile-secondary px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Download className="w-4 h-4 text-[var(--ui-accent)]" />
             <span>Baixar PDF</span>
@@ -2114,7 +2115,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             type="button"
             onClick={() => handleDownloadOrSharePdf('share')}
             disabled={isGeneratingPdf || parsedPreviewItems.length === 0}
-            className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="briefing-mobile-secondary px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs font-bold text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Share2 className="w-4 h-4 text-[var(--ui-accent)]" />
             <span>Compartilhar Briefing</span>
@@ -2134,16 +2135,14 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
               >
                 <Save className={`w-4 h-4 ${getEventBriefingAdjustment(activeEvent, briefingMode).requested ? 'text-black' : 'text-[var(--ui-accent)]'}`} />
                 <span>
-                  {getEventBriefingAdjustment(activeEvent, briefingMode).requested
-                    ? 'Ajustar Briefing'
-                    : `Salvar (${videoDrafts.length} ${videoDrafts.length === 1 ? 'Vídeo' : 'Vídeos'})`}
+                  Salvar
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => openCreateBriefingComposer(activeEvent.id)}
-                className="px-5 py-2.5 rounded-xl gradient-cta text-white font-extrabold text-xs flex items-center gap-2 shadow-lg cursor-pointer"
+                className="briefing-mobile-secondary px-5 py-2.5 rounded-xl gradient-cta text-white font-extrabold text-xs flex items-center gap-2 shadow-lg cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>
@@ -2533,8 +2532,8 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       {/* OPÇÃO DE COMPARTILHAR DOCUMENTO PARA O CLIENTE VISUALIZAR (NO VÍDEO)  */}
       {/* ===================================================================== */}
       {briefingMode === 'video' && (
-        <section className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[var(--ui-accent)]/12 via-[var(--ui-surface)] to-emerald-500/10 border border-[var(--ui-accent)]/35 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+        <section className="briefing-client-share p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[var(--ui-accent)]/12 via-[var(--ui-surface)] to-emerald-500/10 border border-[var(--ui-accent)]/35 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="briefing-client-share-copy space-y-1">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ui-accent)]">
               <FileText className="w-4 h-4" />
               <span>Documento do Cliente • Visualização Externa</span>
@@ -2561,7 +2560,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             <button
               type="button"
               onClick={() => handleShareClientWhatsApp(activeEvent, videoDrafts)}
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
+              className="briefing-mobile-secondary px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>Enviar no WhatsApp do Cliente</span>
@@ -2570,7 +2569,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             <button
               type="button"
               onClick={() => handleCopyClientDocument(activeEvent, videoDrafts)}
-              className="px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-zinc-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              className="briefing-mobile-secondary px-3.5 py-2.5 rounded-xl bg-[var(--ui-page)] hover:bg-[var(--ui-raised)] border border-[var(--ui-border)] text-zinc-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Copy className="w-4 h-4 text-[var(--ui-accent)]" />
               <span>Copiar Documento do Cliente</span>
