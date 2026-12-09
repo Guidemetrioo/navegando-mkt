@@ -148,3 +148,9 @@ test('the four editors can consult the full schedule and assigned team without g
  assert.equal(mayAccess('interno','escala','usr-other'),false);
  assert.equal(mayAccess('modelo','escala','usr-carol'),false);
 });
+
+test('reimbursements accept no receipt and still reject invalid attachments',()=>{
+ const data={id:'test',valor:20,descricao:'Transporte',status:'pendente'};
+ for(const proof of [undefined,null,'','data:image/png;base64,aGVsbG8='])assert.doesNotThrow(()=>validateChanges([{kind:'despesas',id:'test',expected:0,data:{...data,comprovante_arquivo:proof}}]));
+ for(const proof of ['invalid',42,{}])assert.throws(()=>validateChanges([{kind:'despesas',id:'test',expected:0,data:{...data,comprovante_arquivo:proof}}]),/comprovante/);
+});

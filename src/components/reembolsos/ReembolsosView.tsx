@@ -85,11 +85,6 @@ export function ReembolsosView() {
       return;
     }
 
-    if (!comprovanteDataUrl) {
-      setFormError('Anexe a foto ou arquivo do comprovante para solicitar o reembolso.');
-      return;
-    }
-
     let submitted: ReturnType<typeof addDespesaGravacao> | undefined;
     try {
       submitted = addDespesaGravacao({
@@ -100,8 +95,7 @@ export function ReembolsosView() {
       descricao: razaoInput.trim(),
       valor: numericVal,
       data: todayInSaoPaulo(),
-      comprovante_arquivo: comprovanteDataUrl,
-      comprovante_nome: comprovanteNome || 'comprovante.jpg',
+      ...(comprovanteDataUrl ? { comprovante_arquivo: comprovanteDataUrl, comprovante_nome: comprovanteNome || 'comprovante.jpg' } : {}),
       status: 'pendente',
     });
 
@@ -299,7 +293,7 @@ export function ReembolsosView() {
           {/* CAMPO 3: ESPAÇO DE UPLOAD PARA COMPROVANTES */}
           <div className="space-y-1.5">
             <label className="block text-xs font-extrabold text-foreground">
-              3. Upload do Comprovante (Foto ou PDF) *
+              3. Comprovante (Foto ou PDF) — opcional
             </label>
 
             <input

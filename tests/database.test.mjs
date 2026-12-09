@@ -188,6 +188,11 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     await as('model');
     const receipt={employee_id:'usr-isa',employee_nome:'Forged',event_id:'reembolso-direto',tipo:'outros',categoria:'outros',descricao:'Transporte de teste',valor:49.9,data:'2026-10-29',comprovante_arquivo:'data:image/png;base64,aGVsbG8=',status:'pendente'};
     await commit([change('despesas','expense-own',receipt),change('transacoes','transaction-own',{employee_id:'usr-isa',tipo:'despesa',categoria:'custo_gravacao',descricao:'Reembolso de teste',valor:49.9,status:'pendente',despesa_gravacao_id:'expense-own'})]);
+    for (const [suffix,proof] of [['missing',undefined],['empty',''],['null',null]]) {
+      const saved=await commit([change('despesas',`optional-${suffix}`,{...receipt,comprovante_arquivo:proof})]);
+      assert(saved.records.some(r=>r.id===`optional-${suffix}`));
+    }
+    await assert.rejects(commit([change('despesas','invalid-proof',{...receipt,comprovante_arquivo:'not-a-file'})]),/comprovante/);
     const own=(await snapshot()).records.find(r=>r.id==='expense-own');assert.equal(own.data.employee_nome,'Isa');
     await assert.rejects(commit([change('despesas','forged-owner',{...receipt,employee_id:'usr-carol'})]),/pessoal/);
     await assert.rejects(commit([change('despesas',own.id,{...own.data,status:'reembolsado'},own.revision)]),/gestão/);

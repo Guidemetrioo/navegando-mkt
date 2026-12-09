@@ -458,7 +458,7 @@
 .mobile-agenda-appointment[data-type="reuniao"] { box-shadow:inset 3px 0 #facc15; }
 .mobile-agenda-appointment time { color:var(--ui-accent); font-size:12px; font-weight:700; }
 .mobile-agenda-appointment strong { font-size:15px; }
-.mobile-agenda-appointment > span { color:var(--ui-muted); font-size:12px; line-height:1.5; }
+.mobile-appointment-summary > span { color:var(--ui-muted); font-size:12px; line-height:1.5; }
 .mobile-agenda-appointment small { color:var(--ui-accent); font-size:11px; }
 .mobile-context-back svg,
 .mobile-month-navigation svg,
@@ -531,3 +531,9 @@
 
 [data-attendance-adjustable="true"] { cursor:pointer; }
 [data-attendance-adjustable="true"]:hover { outline:1px solid var(--ui-accent); outline-offset:-1px; }
+
+/* Separate appointment details from its actions; controls wrap on narrow phones. */
+.mobile-appointment-summary { display:flex; flex-direction:column; gap:5px; width:100%; text-align:left; background:none; border:0; color:inherit; padding:0; }
+.mobile-appointment-actions { display:flex; flex-wrap:wrap; gap:8px; border-top:1px solid var(--ui-border); margin-top:6px; padding-top:6px; }
+.mobile-appointment-actions > * { display:inline-flex; align-items:center; justify-content:center; gap:6px; flex:1 1 120px; min-height:44px; font-size:12px; font-weight:700; color:var(--ui-accent); }
+.mobile-appointment-actions > button { color:#34d399; }

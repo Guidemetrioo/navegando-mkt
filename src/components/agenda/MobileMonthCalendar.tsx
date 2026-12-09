@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
 import { MONTH_NAMES, formatTimeClean, todayInSaoPaulo } from '@/lib/date-utils';
 import { EVENT_TYPE_LABELS } from '@/types/database';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Camera, Navigation, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 
 export function MobileMonthCalendar({ selfOnly = false }: { selfOnly?: boolean }) {
-  const { currentDate, filteredEvents, employees, loggedEmployeeId, setDate, openEditEventModal, openNewEventModal, canManage } = useAgenda();
+  const { currentDate, filteredEvents, employees, loggedEmployeeId, setDate, openEditEventModal, openNewEventModal, openPontoModal, canManage } = useAgenda();
   const [selected, setSelected] = useState('');
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -62,13 +62,23 @@ export function MobileMonthCalendar({ selfOnly = false }: { selfOnly?: boolean }
         {agenda.map(event => {
           const names = (event.assigned_employee_ids || []).map(id => employees.find(employee => employee.id===id)?.nome).filter(Boolean);
           const briefingDone = Boolean(event.briefing_gravacao?.trim() || event.briefing_videos?.length);
-          return <button key={event.id} type="button" className="mobile-agenda-appointment" data-type={event.tipo} onClick={() => openEditEventModal(event)}>
+          return <article key={event.id} className="mobile-agenda-appointment" data-type={event.tipo}>
+            <button type="button" className="mobile-appointment-summary" onClick={() => openEditEventModal(event)}>
             <time>{formatTimeClean(event.hora_inicio)} – {formatTimeClean(event.hora_fim)}</time>
             <strong>{event.client?.nome || event.local || 'Compromisso'}</strong>
             <span>{EVENT_TYPE_LABELS[event.tipo] || 'Compromisso'}{event.local ? ` · ${event.local}` : ''}</span>
             <span className="mobile-appointment-team">{names.length ? names.join(' · ') : 'Equipe não definida'}</span>
             <small>{briefingDone ? 'Briefing disponível' : 'Briefing pendente'}</small>
-          </button>;
+            </button>
+            <div className="mobile-appointment-actions">
+              <button type="button" onClick={() => openPontoModal(event.client_id, event.id, 'entrada')} aria-label={`Check-in em ${event.client?.nome || event.local || 'compromisso'}`}>
+                <Camera size={16} aria-hidden="true" /><span>Check-in Aqui</span>
+              </button>
+              {event.client?.endereco && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.client.endereco)}`} target="_blank" rel="noopener noreferrer" aria-label={`Como chegar a ${event.client.nome}`}>
+                <Navigation size={16} aria-hidden="true" /><span>Como chegar</span>
+              </a>}
+            </div>
+          </article>;
         })}
       </section>
     </section>
