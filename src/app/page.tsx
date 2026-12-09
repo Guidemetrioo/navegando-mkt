@@ -86,18 +86,33 @@ function AgendaMainContent() {
     const closeMenu = () => setIsMobileNavOpen(false);
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeMenu();
+      if (event.key === 'Tab') {
+        const panel = document.getElementById('workspace-navigation');
+        const items = Array.from(panel?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled)') || []).filter(item => item.getClientRects().length > 0);
+        const first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !panel?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && (document.activeElement === last || !panel?.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+      }
     };
     const handleResize = () => {
       if (desktop.matches) closeMenu();
     };
+    const handleVisibility = () => { if (document.visibilityState === 'hidden') closeMenu(); };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.getElementById('workspace-navigation')?.querySelector('nav')?.scrollTo(0, 0);
     document.getElementById('close-workspace-navigation')?.focus();
     window.addEventListener('keydown', handleEscape);
+    window.addEventListener('popstate', closeMenu);
+    window.addEventListener('pageshow', closeMenu);
+    document.addEventListener('visibilitychange', handleVisibility);
     desktop.addEventListener('change', handleResize);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('popstate', closeMenu);
+      window.removeEventListener('pageshow', closeMenu);
+      document.removeEventListener('visibilitychange', handleVisibility);
       desktop.removeEventListener('change', handleResize);
       if (!desktop.matches) menuTrigger.current?.focus();
     };

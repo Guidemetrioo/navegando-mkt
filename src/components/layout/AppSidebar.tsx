@@ -2,6 +2,7 @@
 import { todayInSaoPaulo } from '@/lib/date-utils';
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAgenda, AgendaView } from '@/context/AgendaContext';
 import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Clock, LogOut, MessageSquarePlus, BarChart3 } from 'lucide-react';
 import { canUserAccessView } from '@/lib/auth-users';
@@ -22,24 +23,15 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
     setCurrentView,
     employees,
     loggedEmployeeId,
-    setLoggedEmployeeId,
-    deliverables,
-    pontos,
     events,
     openNewEventModal,
-    openDeliverableModal,
     openPontoModal,
     logout,
+    retrySync,
   } = useAgenda();
 
   const [desktopCollapsed, setIsCollapsed] = useState(false);
-  const isCollapsed = desktopCollapsed && !isMobileOpen;
-  const currentMember = employees.find((e) => e.id === loggedEmployeeId) || employees[0];
-
-  // Contagens para badges
-  const pendingApprovalsCount = deliverables.filter(
-    (d) => d.status === 'aguardando_aprovacao'
-  ).length;
+  const currentMember = employees.find((e) => e.id === loggedEmployeeId);
 
   const todayIso = todayInSaoPaulo();
   const todayEventsCount = events.filter((e) => e.data === todayIso).length;
@@ -188,27 +180,21 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
       .map(item => ({ ...item, badge: ['briefing', 'reembolsos'].includes(item.id) ? undefined : item.badge })),
   }));
 
-  return (
-    <>
-      {/* Backdrop Mobile */}
-      {isMobileOpen && (
-        <div
-          onClick={onCloseMobile}
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 lg:hidden animate-in fade-in"
-        />
-      )}
-
+  const hasNavigation = controlGroups.some(group => group.items.some(item => canUserAccessView(currentMember?.funcao, item.id, loggedEmployeeId)));
+  const renderSidebar = (mobile: boolean) => {
+    const isCollapsed = !mobile && desktopCollapsed;
+    return (
       <aside
-        id="workspace-navigation"
-        role={isMobileOpen ? 'dialog' : undefined}
-        aria-label={isMobileOpen ? 'Menu do sistema' : undefined}
-        aria-modal={isMobileOpen || undefined}
+        id={mobile ? 'workspace-navigation' : 'desktop-workspace-navigation'}
+        role={mobile ? 'dialog' : undefined}
+        aria-label={mobile ? 'Menu do sistema' : 'Barra lateral do sistema'}
+        aria-modal={mobile || undefined}
         data-collapsed={isCollapsed}
-        data-mobile-open={isMobileOpen}
+        data-mobile-open={mobile}
         style={{ backgroundColor: '#0c1c28', color: '#eef7fa' }}
-        className={`crm-sidebar fixed inset-y-0 left-0 lg:sticky lg:top-0 h-screen flex flex-col justify-between bg-[#0c1c28] text-[#eef7fa] border-r border-[var(--ui-border)] transition-all duration-300 z-50 lg:z-30 shrink-0 ${
-          isCollapsed ? 'lg:w-20' : 'lg:w-64 xl:w-72'
-        } w-72 ${isMobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}`}
+        className={`crm-sidebar flex-col justify-between bg-[#0c1c28] text-[#eef7fa] border-r border-[var(--ui-border)] shrink-0 ${mobile
+          ? 'fixed inset-y-0 left-0 flex h-dvh w-full max-w-[400px] shadow-2xl'
+          : `hidden lg:flex lg:sticky lg:top-0 h-screen z-30 ${isCollapsed ? 'lg:w-20' : 'lg:w-64 xl:w-72'}`}`}
       >
         {/* 1. TOPO: Branding da Agência Navegando MKT */}
         <div className="p-4 border-b border-[var(--ui-border)] flex items-center justify-between">
@@ -231,7 +217,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
               className="hidden lg:flex p-1.5 rounded-xl text-[#eef7fa] hover:text-white bg-[#182b3a] hover:bg-[var(--ui-hover)] border border-[#244052] transition-colors cursor-pointer"
               title={isCollapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
              data-text-action="true"><span className="text-action-label" style={{ color: '#eef7fa' }}>{isCollapsed ? 'Expandir' : 'Recolher'}</span></button>
-            {onCloseMobile && (
+            {mobile && onCloseMobile && (
               <button
                 id="close-workspace-navigation"
                 type="button"
@@ -297,6 +283,10 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
 
       {/* 3. NAVEGAÇÃO AGRUPADA COM CONTROLE RIGOROSO DE ACESSO */}
       <nav aria-label="Navegação principal" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 space-y-1.5 custom-scrollbar">
+        {!hasNavigation && <div role="status" className="p-3 text-sm space-y-3">
+          <p>{currentMember ? 'Não foi possível carregar suas categorias.' : 'Carregando suas categorias…'}</p>
+          <button type="button" onClick={retrySync} className="min-h-11 px-3 border border-[var(--ui-border)] rounded-lg">Tentar novamente</button>
+        </div>}
         {controlGroups.map((group) => {
           const accessibleItems = group.items.filter((item) =>
             canUserAccessView(currentMember?.funcao, item.id, loggedEmployeeId)
@@ -376,7 +366,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
       <div className="p-3 border-t border-[var(--ui-border)] bg-[var(--ui-page)]">
         <button
           type="button"
-          onClick={logout}
+          onClick={() => { onCloseMobile?.(); logout(); }}
           className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 font-bold text-xs transition-all cursor-pointer ${
             isCollapsed ? 'justify-center' : 'justify-center'
           }`}
@@ -387,6 +377,15 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
         </button>
       </div>
     </aside>
-    </>
-  );
+    );
+  };
+  return <>
+    {renderSidebar(false)}
+    {isMobileOpen && typeof document !== 'undefined' && createPortal(
+      <div className="mobile-menu-layer fixed inset-0 z-[70] lg:hidden">
+        <div aria-hidden="true" onClick={onCloseMobile} className="absolute inset-0 bg-black/80" />
+        {renderSidebar(true)}
+      </div>, document.body
+    )}
+  </>;
 }
