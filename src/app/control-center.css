@@ -528,3 +528,6 @@
 .mobile-menu-layer { height:100vh; height:100dvh; isolation:isolate; }
 .mobile-menu-layer .crm-sidebar { transform:none; transition:none; height:100%; min-height:0; }
 .mobile-menu-layer .crm-sidebar > nav { flex:1 1 0%; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+
+[data-attendance-adjustable="true"] { cursor:pointer; }
+[data-attendance-adjustable="true"]:hover { outline:1px solid var(--ui-accent); outline-offset:-1px; }

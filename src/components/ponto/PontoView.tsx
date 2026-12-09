@@ -41,7 +41,13 @@ export function PontoView() {
     }).catch(() => { if (!controller.signal.aborted) setCanAdjustPonto(false); });
     return () => controller.abort();
   }, [loggedEmployeeId]);
-  const adjustmentAction = (ponto: PontoRegistro) => canAdjustPonto ? <button type="button" onClick={() => setAdjustingPonto(ponto)} className="min-h-11 px-2 text-xs font-semibold text-[var(--ui-accent)] hover:underline">Ajustar ponto</button> : null;
+  const adjustmentAction = (ponto: PontoRegistro) => canAdjustPonto ? <button type="button" onClick={() => setAdjustingPonto(ponto)}
+    aria-label={`Ajustar ponto de ${ponto.employee?.nome || ponto.employee_id}, ${new Date(ponto.data_hora).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`}
+    title="Ajustar este ponto" className="min-h-11 inline-flex items-center rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--ui-accent)]"><PontoTypeBadge tipo={ponto.tipo} /></button> : <PontoTypeBadge tipo={ponto.tipo} />;
+  const openAdjustmentFromRecord = (event: React.MouseEvent<HTMLElement>, ponto: PontoRegistro) => {
+    if (!canAdjustPonto || (event.target as Element).closest('button, a, input, select, textarea')) return;
+    setAdjustingPonto(ponto);
+  };
 
   // Estados do formulário de Upload de Atestado Médico
   const [atestadoData, setAtestadoData] = useState<string>(() => todayInSaoPaulo());
@@ -426,6 +432,7 @@ export function PontoView() {
       <div className="text-xs text-zinc-400" role="status" aria-live="polite">
         {invalidPeriod ? 'A data final deve ser igual ou posterior à data inicial.' : `${filteredPontos.length} registro(s) encontrado(s)`}
         <span className="block mt-1">{isManagerOrOwner ? 'Pontos de toda a equipe' : 'Seus pontos'} · Mais recentes primeiro · Horário de Brasília (São Paulo)</span>
+        {canAdjustPonto && <span className="block mt-1 text-[var(--ui-accent)]">Toque no registro para ajustar o ponto.</span>}
       </div>
 
       <h3 ref={historyHeading} className="scroll-mt-20 text-base font-semibold text-foreground">Histórico de batidas</h3>
@@ -467,6 +474,8 @@ export function PontoView() {
             return (
               <div
                 key={p.id}
+                data-attendance-adjustable={canAdjustPonto || undefined}
+                onClick={event => openAdjustmentFromRecord(event, p)}
                 className="bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-white rounded-2xl border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200 overflow-hidden shadow-sm hover:border-[var(--ui-accent)]/40 hover:shadow-md transition-all flex flex-col justify-between h-full min-h-[290px]"
               >
                 {/* Header do Cartão */}
@@ -475,7 +484,7 @@ export function PontoView() {
                     {p.employee ? <EmployeeBadge employee={p.employee} size="md" showRole /> : <span>{p.employee_id}</span>}
                   </div>
 
-                  <div className="flex flex-col items-end gap-1"><PontoTypeBadge tipo={p.tipo} />{adjustmentAction(p)}</div>
+                  {adjustmentAction(p)}
                 </div>
 
                 {/* Corpo: Foto e Detalhes */}
@@ -603,7 +612,6 @@ export function PontoView() {
                   <th className="py-3 px-4">Restaurante / Local</th>
                   <th className="py-3 px-4">Geolocalização (GPS)</th>
                   <th className="py-3 px-4">Mapa</th>
-                  {canAdjustPonto && <th className="py-3 px-4">Ajuste</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ui-border)] dark:divide-[var(--ui-border)] divide-slate-100">
@@ -614,7 +622,7 @@ export function PontoView() {
                   const timeStr = dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' });
 
                   return (
-                    <tr key={p.id} className="hover:bg-[var(--ui-raised)] transition-colors">
+                    <tr key={p.id} data-attendance-adjustable={canAdjustPonto || undefined} onClick={event => openAdjustmentFromRecord(event, p)} className="hover:bg-[var(--ui-raised)] transition-colors">
                       <td className="py-2.5 px-4">
                         {p.foto_url ? (
                           <button type="button" aria-label={`Ampliar foto de ${p.employee?.nome || p.employee_id}`}
@@ -637,7 +645,7 @@ export function PontoView() {
                         <div className="flex items-center gap-1.5">{p.employee ? <EmployeeBadge employee={p.employee} size="sm" showRole /> : <span>{p.employee_id}</span>}</div>
                       </td>
                       <td className="py-2.5 px-4">
-                        <PontoTypeBadge tipo={p.tipo} />
+                        {adjustmentAction(p)}
                       </td>
                       <td className="py-2.5 px-4 text-zinc-300">
                         <div className="font-medium text-foreground">{dateStr}</div>
@@ -682,7 +690,6 @@ export function PontoView() {
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       </td>
-                      {canAdjustPonto && <td className="py-2.5 px-4">{adjustmentAction(p)}</td>}
                     </tr>
                   );
                 })}
