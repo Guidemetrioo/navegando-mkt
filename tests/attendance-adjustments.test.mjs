@@ -20,7 +20,7 @@ test('attendance corrections are individually authorized, versioned, audited and
  for(const file of (await readdir(directory)).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile(new URL(file,directory),'utf8'));
 
  const actors={};
- for (const id of ['usr-alexandre','usr-felipe','usr-vitinho','usr-carol','usr-mi']) {
+ for (const id of ['usr-alexandre','usr-felipe','usr-vitinho','usr-carol','usr-mi','usr-larissa']) {
   actors[id]=randomUUID();await db.query('insert into auth.users(id) values($1)',[actors[id]]);
   const binding=await db.query('update public.agency_members set user_id=$1 where employee_id=$2 returning employee_id',[actors[id],id]);assert.equal(binding.rows.length,1);
  }
@@ -53,13 +53,44 @@ test('attendance corrections are individually authorized, versioned, audited and
   await assert.rejects(adjust(1,'2026-12-08T23:00:00Z'),/reutilizado/);
   await db.exec('reset role');assert.equal((await db.query('select count(*)::int as total from public.agency_audit where record_id=$1',[original.id])).rows[0].total,1);
  });
- await t.test('a specifically designated RH account can adjust, and only one RH account can be active',async()=>{
+ await t.test('only Larissa and Alexandre edit even when another member has the legacy RH flag',async()=>{
   await db.exec('reset role');await db.query("update public.agency_members set employee=employee||'{\"attendance_adjustment_access\":\"rh\"}'::jsonb where employee_id='usr-carol'");
-  await assert.rejects(db.query("update public.agency_members set employee=employee||'{\"attendance_adjustment_access\":\"rh\"}'::jsonb where employee_id='usr-vitinho'"),/duplicate key/);
-  await as('usr-carol');assert.equal((await db.query('select public.agency_can_adjust_ponto() as allowed')).rows[0].allowed,true);
-  assert.equal((await adjust(2,'2026-12-08T22:30:00Z','Authorized RH correction',randomUUID())).rows[0].result.saved,true);
-  await db.exec('reset role');await db.query("update public.agency_members set active=false where employee_id='usr-carol'");
-  await as('usr-carol');await assert.rejects(adjust(3,'2026-12-08T23:00:00Z','Inactive account',randomUUID()),/restrito/);
+  await as('usr-carol');assert.equal((await db.query('select public.agency_can_adjust_ponto() as allowed')).rows[0].allowed,false);
+  await assert.rejects(adjust(2,'2026-12-08T22:30:00Z','Unauthorized RH',randomUUID()),/restrito/);
+  await as('usr-larissa');assert.equal((await db.query('select public.agency_can_adjust_ponto() as allowed')).rows[0].allowed,true);
+  assert.equal((await adjust(2,'2026-12-08T22:30:00Z','Correção pela Larissa',randomUUID())).rows[0].result.saved,true);
+ });
+ await t.test('manual missing punches are audited, retry-safe and never invent evidence',async()=>{
+  await as('usr-larissa');const req=randomUUID();
+  const create=(requestId=req,type='entrada',when='2026-12-08T12:00:00Z',reason='Funcionária não conseguiu registrar a entrada')=>db.query('select public.agency_create_manual_ponto($1,$2,$3,$4,$5,$6) as result',['usr-mi',null,when,type,reason,requestId]);
+  await assert.rejects(create(req,'entrada',undefined,' '),/motivo/);
+  const saved=(await create()).rows[0].result;assert(saved.saved);
+  assert.equal((await create()).rows[0].result.already_applied,true);
+  await assert.rejects(create(randomUUID()),/Ja existe/);
+  await assert.rejects(create(randomUUID(),'almoco','2026-12-08T11:00:00Z'),/ordem/);
+  await db.exec('reset role');const manual=(await db.query("select data from public.agency_records where kind='pontos' and id=$1",[saved.id])).rows[0].data;
+  assert.equal(manual.origem,'ajuste_manual');assert.equal(manual.foto_url,'');assert.equal(manual.latitude,undefined);assert.equal(manual.ajustes[0].antes,null);assert.equal(manual.ajustes[0].autor_id,'usr-larissa');
+  assert.equal((await db.query('select count(*)::int as n from public.agency_audit where record_id=$1',[saved.id])).rows[0].n,1);
+  for(const actor of ['usr-felipe','usr-carol','usr-mi']){await as(actor);await assert.rejects(create(randomUUID(),'almoco','2026-12-08T15:00:00Z'),/restrito/);}
+ });
+ await t.test('history visibility is team-wide for management and editors, personal for other staff',async()=>{
+  for(const actor of ['usr-felipe','usr-alexandre','usr-larissa']){
+   await as(actor);const list=(await db.query("select public.agency_attendance_adjustment_records(true,null,null,null,0) as result")).rows[0].result;
+   assert(list.all_read);assert(list.records.some(p=>p.id===original.id));assert.equal(list.records.find(p=>p.id===original.id).ajustes.length,2);assert(!('foto_url' in list.records[0]));
+  }
+  await as('usr-mi');assert((await db.query("select public.agency_attendance_adjustment_records(true,null,null,null,0) as result")).rows[0].result.records.length>0);
+  await as('usr-carol');assert.equal((await db.query("select public.agency_attendance_adjustment_records(true,'usr-mi',null,null,0) as result")).rows[0].result.records.length,0);
+  await assert.rejects(db.query("select public.agency_attendance_adjustment_records(false,null,null,null,0)"),/restrito/);
+ });
+ await t.test('v2 changes the restaurant with history, keeps device evidence and checks revision',async()=>{
+  await db.exec('reset role');await db.query("insert into public.agency_records(kind,id,data) values('clients','new-site','{\"id\":\"new-site\",\"nome\":\"Local de teste\"}')");
+  await as('usr-alexandre');
+  const result=await db.query('select public.agency_adjust_ponto_v2($1,$2,$3,$4,$5,$6,$7) as result',[original.id,3,'2026-12-08T22:30:00Z','saida','Restaurante vinculado incorretamente',randomUUID(),'new-site']);assert(result.rows[0].result.saved);
+  await db.exec('reset role');const row=(await db.query("select data from public.agency_records where id=$1",[original.id])).rows[0].data;
+  assert.equal(row.client_id,'new-site');assert.equal(row.foto_url,original.foto_url);assert.equal(row.latitude,original.latitude);assert.equal(row.status_localizacao,'manual');assert.equal(row.ajustes.at(-1).depois.client_id,'new-site');assert.equal(row.ajustes.at(-1).antes.client_id,null);
+  await as('usr-alexandre');await assert.rejects(db.query('select public.agency_adjust_ponto_v2($1,$2,$3,$4,$5,$6,$7)',[original.id,3,'2026-12-08T23:30:00Z','saida','Ajuste obsoleto',randomUUID(),null]),/versao atual/);
+  await db.exec('reset role');await db.query("update public.agency_members set active=false where employee_id='usr-larissa'");
+  await as('usr-larissa');assert.equal((await db.query('select public.agency_can_adjust_ponto() as allowed')).rows[0].allowed,false);
  });
  }finally{await db.close();}
 });

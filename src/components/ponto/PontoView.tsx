@@ -1,5 +1,6 @@
 'use client';
 import type { PontoRegistro } from '@/types/database';
+import { PontoAdjustmentsPanel } from './PontoAdjustmentsPanel';
 import { PontoAdjustmentModal } from './PontoAdjustmentModal';
 import { PontoTypeBadge } from './PontoTypeBadge';
 import { IS_DEMO } from '@/lib/app-mode';
@@ -212,6 +213,8 @@ export function PontoView() {
           <span className="text-[11px] text-zinc-500">Alertas de auditoria</span>
         </div>
       </div>
+
+      <PontoAdjustmentsPanel canEdit={canAdjustPonto} />
 
       {/* 1.5 CAMPO DE ATESTADO MÉDICO: UPLOAD DE ARQUIVO DO ATESTADO */}
       {!IS_DEMO ? (
@@ -485,6 +488,7 @@ export function PontoView() {
                   </div>
 
                   {adjustmentAction(p)}
+                  {p.ajustes?.length ? <span className="block text-xs text-amber-300">Ponto ajustado</span> : null}
                 </div>
 
                 {/* Corpo: Foto e Detalhes */}
@@ -520,7 +524,7 @@ export function PontoView() {
                     >
 
                       <span className="text-[9px] font-medium text-zinc-400 leading-tight">
-                        Foto não disponível
+                        {p.origem === 'ajuste_manual' ? 'Inclusão manual · sem foto' : 'Foto não disponível'}
                       </span>
                     </div>
                   )}
@@ -585,7 +589,8 @@ export function PontoView() {
                 <div className="px-4 py-2.5 bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-slate-50 border-t border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-100 flex items-center justify-between text-[10px] text-zinc-500 font-mono">
                   <span className="truncate"><PontoStreet ponto={p} /></span>
                   <a
-                    href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                    href={Number.isFinite(p.latitude) && Number.isFinite(p.longitude) ? `https://www.google.com/maps?q=${p.latitude},${p.longitude}` : undefined}
+                    aria-disabled={!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-[#38bdf8] hover:underline flex items-center gap-1 font-sans font-semibold"
@@ -646,6 +651,7 @@ export function PontoView() {
                       </td>
                       <td className="py-2.5 px-4">
                         {adjustmentAction(p)}
+                  {p.ajustes?.length ? <span className="block text-xs text-amber-300">Ponto ajustado</span> : null}
                       </td>
                       <td className="py-2.5 px-4 text-zinc-300">
                         <div className="font-medium text-foreground">{dateStr}</div>
@@ -681,7 +687,8 @@ export function PontoView() {
                       </td>
                       <td className="py-2.5 px-4">
                         <a
-                          href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                          href={Number.isFinite(p.latitude) && Number.isFinite(p.longitude) ? `https://www.google.com/maps?q=${p.latitude},${p.longitude}` : undefined}
+                    aria-disabled={!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#38bdf8] hover:underline"

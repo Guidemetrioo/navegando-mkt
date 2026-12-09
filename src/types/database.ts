@@ -53,6 +53,8 @@ export type PontoTipo = 'entrada' | 'almoco' | 'retorno_almoco' | 'saida';
 export type PontoStatus = 'no_local' | 'fora_do_raio' | 'manual';
 
 export interface PontoRegistro {
+  origem?: 'ajuste_manual';
+  ajustes?: { autor_id: string; autor_nome: string; em: string; motivo: string; antes: { data_hora: string; tipo: PontoTipo; client_id?: string | null } | null; depois: { data_hora: string; tipo: PontoTipo; client_id?: string | null } }[];
   id: string;
   employee_id: string;
   event_id?: string | null;

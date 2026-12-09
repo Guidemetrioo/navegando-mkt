@@ -65,3 +65,10 @@ test('a shift already started with three punches can close without fabricating a
  const rows=[at('entrada','09:00:00',{fluxo_versao:undefined}),at('almoco','12:00:00')];
  assert.equal(nextPonto(employee,rows,new Date('2026-12-04T17:00:00-03:00')),'saida');
 });
+
+test('a missing punch included manually completes the workday in the hours bank',()=>{
+ const rows=[at('entrada','09:00:00'),at('almoco','12:00:00'),at('retorno_almoco','13:00:00')];
+ const before=calculateDailyEmployeeBreakdown({employee,dateIso:'2026-12-04',allEvents:[],allPontos:rows,allClients:[]});
+ const after=calculateDailyEmployeeBreakdown({employee,dateIso:'2026-12-04',allEvents:[],allPontos:[...rows,at('saida','18:00:00',{origem:'ajuste_manual',foto_url:'',latitude:undefined,longitude:undefined})],allClients:[]});
+ assert.equal(after.totalWorkedMinutes,480);assert(after.totalWorkedMinutes>before.totalWorkedMinutes);
+});

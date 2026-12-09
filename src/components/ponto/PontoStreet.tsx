@@ -7,7 +7,7 @@ export function PontoStreet({ ponto }: { ponto: PontoRegistro }) {
   const key = `${ponto.latitude},${ponto.longitude}`;
   const [resolved, setResolved] = useState({ key: '', street: '' });
   useEffect(() => {
-    if (ponto.rua) return;
+    if (ponto.rua || !Number.isFinite(ponto.latitude) || !Number.isFinite(ponto.longitude)) return;
     let active = true;
     if (!requests.has(key)) {
       if (requests.size >= 1000) requests.clear();
@@ -18,5 +18,6 @@ export function PontoStreet({ ponto }: { ponto: PontoRegistro }) {
     void requests.get(key)!.then(street => { if (active) setResolved({ key, street }); });
     return () => { active = false; };
   }, [key, ponto.latitude, ponto.longitude, ponto.rua]);
+  if (!Number.isFinite(ponto.latitude) || !Number.isFinite(ponto.longitude)) return <span>Inclusão manual · sem GPS capturado</span>;
   return <span>{ponto.rua || (resolved.key === key ? resolved.street : 'Consultando rua…')}</span>;
 }

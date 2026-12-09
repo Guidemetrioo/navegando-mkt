@@ -178,7 +178,8 @@ test('database migrations, authorization and atomic commits',async(t)=>{
   await t.test('external filmmakers and models can register lunch departure and return per restaurant',async()=>{
     await db.exec('reset role');await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['ponto-evidencias',`${actors.model}/lunch.jpg`]);await as('model');
     const evidence={employee_id:'usr-isa',client_id:'c-real',foto_url:`private:ponto-evidencias/${actors.model}/lunch.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8};
-    await commit([change('pontos','ext-entry',{...evidence,tipo:'entrada'})]);
+    await commit([change('pontos','ext-entry',{...evidence,tipo:'entrada',origem:'ajuste_manual',ajustes:[{autor_nome:'Forged',motivo:'Forged'}]})]);
+    const recorded=(await snapshot()).records.find(r=>r.id==='ext-entry');assert.equal(recorded.data.ajustes,undefined);assert.equal(recorded.data.origem,undefined);
     await assert.rejects(commit([change('pontos','ext-return-before-lunch',{...evidence,tipo:'retorno_almoco'})]),/início do almoço/);
     await commit([change('pontos','ext-lunch',{...evidence,tipo:'almoco'})]);
     await commit([change('pontos','ext-return',{...evidence,tipo:'retorno_almoco'})]);
