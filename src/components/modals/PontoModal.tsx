@@ -2,6 +2,7 @@
 import { todayInSaoPaulo } from '@/lib/date-utils';
 import { nextPonto, isInternalEmployee, PONTO_LABELS, INTERNAL_PONTO_SEQUENCE } from '@/lib/ponto-flow';
 
+import { pontoSyncAllowsSubmission, pontoSubmissionBlock } from '@/lib/ponto-submission';
 import { IS_DEMO } from '@/lib/app-mode';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
@@ -24,6 +25,8 @@ export function PontoModal() {
     addAtestado,
     pontos,
     syncStatus,
+    syncMessage,
+    retrySync,
     employees,
     clients,
     events,
@@ -88,7 +91,10 @@ export function PontoModal() {
   const suggestedTipo = nextPonto(currentMember, pontos, new Date(), clientId || null);
   const tipo = manualTipo || suggestedTipo || 'saida';
   const dayCompleted = !manualTipo && suggestedTipo === null;
-  const readyToRegister = latitude !== null && longitude !== null && Boolean(accuracy) && permissionState === 'granted' && !isLocating && (IS_DEMO || syncStatus === 'saved');
+  const readyToRegister = latitude !== null && longitude !== null && Boolean(accuracy) && permissionState === 'granted' && !isLocating && pontoSyncAllowsSubmission(syncStatus, IS_DEMO);
+
+  const submissionBlock = pontoSubmissionBlock({ hasPhoto: Boolean(photoDataUrl), dayCompleted, status: syncStatus, demo: IS_DEMO });
+  const canRetrySync = syncStatus === 'error' || syncStatus === 'conflict';
 
   // Iniciar webcam com suporte a Frontal/Traseira
   const startCamera = useCallback(async (facing: 'user' | 'environment' = cameraFacing) => {
@@ -317,7 +323,7 @@ export function PontoModal() {
   const registerPonto = (capturedPhoto = photoDataUrl) => {
     if (submittedRef.current) return;
     if (dayCompleted) { alert('Os registros de hoje já foram concluídos.'); return; }
-    if (!IS_DEMO && syncStatus !== 'saved') { alert('Aguarde a sincronização da base antes de registrar.'); return; }
+    if (!pontoSyncAllowsSubmission(syncStatus, IS_DEMO)) { alert(pontoSubmissionBlock({ hasPhoto: Boolean(capturedPhoto), dayCompleted, status: syncStatus, demo: IS_DEMO }) || 'Confira a sincronização antes de registrar.'); return; }
 
     if (!capturedPhoto) {
       alert('Tire uma foto com a câmera para registrar o ponto.');
@@ -433,6 +439,11 @@ export function PontoModal() {
                 Horário informado: <strong className="text-emerald-400 font-mono">{new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' })}</strong>. Aguarde o status de sincronização da base central.
               </p>
             </div>
+
+            {!IS_DEMO && !isConfirmed && <div role="status" className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              <p>{syncMessage || 'Seu ponto está na fila de envio. Aguarde a confirmação; não registre outra saída.'}</p>
+              {canRetrySync && <button type="button" onClick={retrySync} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar confirmar o mesmo registro</button>}
+            </div>}
 
             {/* Cartão Comprovante */}
             <div className="w-full bg-[var(--ui-raised)] dark:bg-[var(--ui-raised)] bg-slate-50 border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200 rounded-2xl p-4 text-left flex flex-col gap-3">
@@ -854,6 +865,12 @@ export function PontoModal() {
             </div>
 
             {/* 6. Botão de Envio */}
+            {submissionBlock && <div id="ponto-submit-help" role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 space-y-2">
+              <p>{submissionBlock}</p>
+              {syncMessage && !pontoSyncAllowsSubmission(syncStatus, IS_DEMO) && <p className="break-words">{syncMessage}</p>}
+              {canRetrySync && <button type="button" onClick={retrySync} className="min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar sincronizar sem perder a foto</button>}
+            </div>}
+
             <div className="flex items-center gap-3 pt-2">
               <button
                 type="button"
@@ -864,7 +881,8 @@ export function PontoModal() {
               </button>
               <button
                 type="submit"
-                disabled={!photoDataUrl || dayCompleted || (!IS_DEMO && syncStatus !== 'saved')}
+                disabled={Boolean(submissionBlock)}
+                aria-describedby={submissionBlock ? 'ponto-submit-help' : undefined}
                 className="disabled:opacity-50 flex-[2] py-3 px-4 rounded-xl brand-solid bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-foreground text-xs font-bold shadow-lg shadow-[var(--ui-accent)]/25 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" />
