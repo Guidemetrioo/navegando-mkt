@@ -18,7 +18,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
     currentView,
     isDataSaved,
     userRole,
-    canManage,
+    canManageFinance,
     isViewerOnly,
     setCurrentView,
     employees,
@@ -139,7 +139,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
         },
       ],
     },
-    ...(canManage || isViewerOnly
+    ...(canManageFinance || isViewerOnly
       ? [
           {
             groupTitle: 'Gestão Executiva',

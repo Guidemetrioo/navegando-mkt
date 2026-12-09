@@ -38,7 +38,7 @@ import { FEEDBACK_REVIEWER_ID } from '@/lib/feedback';
 import { buildDefaultSalario } from '@/lib/financial-insights';
 import { enumerateIsoDates } from '@/lib/date-utils';
 import { useCentralWorkspace, SyncStatus } from '@/hooks/useCentralWorkspace';
-import { isManager, isSelfOnlyRole, isReadOnlyViewer, isEventAssignedToMember, Workspace, Member } from '@/lib/workspace';
+import { isFinanceMember, isManager, isSelfOnlyRole, isReadOnlyViewer, isEventAssignedToMember, Workspace, Member } from '@/lib/workspace';
 import { formatDateIso, parseDateIso, todayInSaoPaulo } from '@/lib/date-utils';
 import {
   STORAGE_KEYS,
@@ -210,6 +210,7 @@ interface AgendaContextType {
   loginDirect: (employeeId: string, password: string) => { success: boolean; error?: string };
   logout: () => void;
   canManage: boolean;
+  canManageFinance: boolean;
 
   // Gestão Financeira (Acesso Exclusivo Gestores)
   transacoes: TransacaoFinanceira[];
@@ -348,6 +349,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     view => canUserAccessView(memberRole, view, loggedEmployeeId));
   const isViewerOnly=isReadOnlyViewer(loggedEmployeeId);
   const canManage=isManager(memberRole) && !isViewerOnly;
+  const canManageFinance=canManage || isFinanceMember(loggedEmployeeId);
   const restrictToSelf=isSelfOnlyRole(memberRole);
   const isModelMember=memberRole === 'modelo' || memberRole === 'criadora';
   const userRole:UserRole=canManage ? 'admin' : 'funcionario';
@@ -1772,7 +1774,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         reels: enrichedReels,
         mentions: enrichedMentions,
         socialAccounts,
-        pontos: canManage || isViewerOnly ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId),
+        pontos: canManageFinance || isViewerOnly ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId),
         addPonto: (entry) => {
           if (!allowed(entry.employee_id === loggedEmployeeId)) throw new Error('Operação não permitida para este perfil ou estado de sincronização.');
           return addPonto(entry);
@@ -1793,7 +1795,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         addMention: guarded(canManage, addMention),
         deleteMention: guarded(canManage, deleteMention),
         currentDate,
-        currentView: canUserAccessView(memberRole, currentView, loggedEmployeeId) ? currentView : 'home',
+        currentView: canUserAccessView(memberRole, currentView, loggedEmployeeId) ? currentView : isFinanceMember(loggedEmployeeId) ? 'financeiro' : 'home',
         setCurrentView: (view) => {
           if (!canUserAccessView(memberRole, view, loggedEmployeeId)) {
             toast('Módulo não permitido para seu perfil.', 'error');
@@ -1907,18 +1909,19 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         loginDirect,
         logout,
         canManage,
+        canManageFinance,
         isViewerOnly,
         // Gestão Financeira
         transacoes,
         salarios,
-        allDespesasGravacao: canManage || isViewerOnly ? allDespesasGravacao : allDespesasGravacao.filter(d => d.employee_id === loggedEmployeeId),
-        addTransacao: guarded(canManage, addTransacao),
-        updateTransacaoStatus: guarded(canManage, updateTransacaoStatus),
-        deleteTransacao: guarded(canManage, deleteTransacao),
+        allDespesasGravacao: canManageFinance || isViewerOnly ? allDespesasGravacao : allDespesasGravacao.filter(d => d.employee_id === loggedEmployeeId),
+        addTransacao: guarded(canManageFinance, addTransacao),
+        updateTransacaoStatus: guarded(canManageFinance, updateTransacaoStatus),
+        deleteTransacao: guarded(canManageFinance, deleteTransacao),
         addDespesaGravacao: (d) => guarded(d.employee_id === loggedEmployeeId && d.status === 'pendente', addDespesaGravacao)(d),
-        updateDespesaStatus: guarded(canManage, updateDespesaStatus),
-        updateSalario: guarded(canManage, updateSalario),
-        markSalarioPago: guarded(canManage, markSalarioPago),
+        updateDespesaStatus: guarded(canManageFinance, updateDespesaStatus),
+        updateSalario: guarded(canManageFinance, updateSalario),
+        markSalarioPago: guarded(canManageFinance, markSalarioPago),
         // WhatsApp Bot & Automação de Confirmação
         whatsappConfig,
         whatsappLogs,

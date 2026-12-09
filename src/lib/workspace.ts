@@ -21,6 +21,7 @@ export interface CloudRecord { kind: Entity; id: string; data: Record<string, un
 export interface CloudSnapshot { member: Member; records: CloudRecord[]; }
 export interface Change { kind: Entity; id: string; expected: number; data: Record<string, unknown> | null; }
 export const emptyWorkspace = (): Workspace => ({ banco_horas: [], employees: [], clients: [], events: [], pontos: [], deliverables: [], reels: [], mentions: [], despesas: [], transacoes: [], salarios: [] });
+export const isFinanceMember = (id?: string | null) => id === 'usr-bruna-financeiro';
 export const isManager = (role: TeamRole | undefined) => role === 'dono' || role === 'gerente';
 export const isSelfOnlyRole = (role: TeamRole | undefined) =>
   role === 'filmmaker' || role === 'modelo' || role === 'criadora';
@@ -53,6 +54,7 @@ export function isEventAssignedToMember(
  * - Pontos, banco de horas e despesas continuam restritos ao próprio membro.
  */
 export function scopeSnapshotForMember(snapshot: CloudSnapshot): CloudSnapshot {
+  if (isFinanceMember(snapshot.member.employee_id)) return { ...snapshot, records: snapshot.records.filter(r => ['employees','clients','pontos','despesas','transacoes','salarios'].includes(r.kind)) };
   if (!isSelfOnlyRole(snapshot.member.role)) return snapshot;
   const selfId = snapshot.member.employee_id;
   const isModelRole = snapshot.member.role === 'modelo' || snapshot.member.role === 'criadora';
@@ -89,6 +91,7 @@ const modules: Record<TeamRole, readonly string[]> = {
   interno: ['home','mes','semana','minha-agenda','ponto','banco-horas','briefing','reembolsos','feedback','arquivos'],
 };
 export function mayAccess(role: TeamRole | undefined, view: string, employeeId?: string | null): boolean {
+  if (isFinanceMember(employeeId)) return ['ponto','financeiro'].includes(view);
   if (isReadOnlyViewer(employeeId)) return modules.gerente.includes(view);
   if (role === 'interno' && view === 'escala' && employeeId && SCHEDULE_VIEWER_IDS.has(employeeId)) return true;
   return role !== undefined && (modules[role]?.includes(view) ?? false);

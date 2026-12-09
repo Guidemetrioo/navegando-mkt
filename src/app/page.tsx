@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { isFinanceMember } from '@/lib/workspace';
 import { canUserAccessView } from '@/lib/auth-users';
 import { IS_DEMO } from '@/lib/app-mode';
 import { ProductionLogin } from '@/components/auth/ProductionLogin';
@@ -69,7 +70,7 @@ function AgendaMainContent() {
   const workspaceScroll = React.useRef<HTMLDivElement | null>(null);
   const goHome = () => {
     setIsQuickActionOpen(false);
-    setCurrentView('home');
+    setCurrentView(isFinanceMember(loggedEmployeeId) ? 'financeiro' : 'home');
     workspaceScroll.current?.scrollTo({ top: 0, behavior: 'instant' });
     window.scrollTo({ top: 0, behavior: 'instant' });
   };

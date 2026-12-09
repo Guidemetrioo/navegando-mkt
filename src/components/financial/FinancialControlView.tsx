@@ -13,7 +13,7 @@ import {
 
 export function FinancialControlView() {
   const {
-    canManage,
+    canManageFinance: canManage,
     isViewerOnly,
     transacoes,
     salarios,

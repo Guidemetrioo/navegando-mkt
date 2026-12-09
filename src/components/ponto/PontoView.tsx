@@ -3,6 +3,7 @@ import type { PontoRegistro } from '@/types/database';
 import { PontoAdjustmentsPanel } from './PontoAdjustmentsPanel';
 import { PontoAdjustmentModal } from './PontoAdjustmentModal';
 import { PontoTypeBadge } from './PontoTypeBadge';
+import { isFinanceMember } from '@/lib/workspace';
 import { IS_DEMO } from '@/lib/app-mode';
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ export function PontoView() {
   } = useAgenda();
 
   const currentMember = employees.find((e) => e.id === loggedEmployeeId);
-  const isManagerOrOwner = currentMember?.funcao === 'dono' || currentMember?.funcao === 'gerente';
+  const isManagerOrOwner = currentMember?.funcao === 'dono' || currentMember?.funcao === 'gerente' || isFinanceMember(loggedEmployeeId);
 
   const [canAdjustPonto, setCanAdjustPonto] = useState(false);
   const [adjustingPonto, setAdjustingPonto] = useState<PontoRegistro | null>(null);
@@ -126,7 +127,7 @@ export function PontoView() {
     ? pontos.filter(p => p.employee_id === loggedEmployeeId)
     : pontos;
   const invalidPeriod = Boolean(startDate && endDate && startDate > endDate);
-  const filteredPontos = filterPontoHistory(pontos, currentMember?.funcao, loggedEmployeeId, {
+  const filteredPontos = filterPontoHistory(pontos, isFinanceMember(loggedEmployeeId) ? 'gerente' : currentMember?.funcao, loggedEmployeeId, {
     employeeId: isManagerOrOwner ? selectedFilterEmpId : 'all',
     clientId: selectedFilterClientId, tipo: selectedFilterTipo, startDate, endDate,
   });

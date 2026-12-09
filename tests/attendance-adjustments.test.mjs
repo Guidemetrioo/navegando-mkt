@@ -92,5 +92,21 @@ test('attendance corrections are individually authorized, versioned, audited and
   await db.exec('reset role');await db.query("update public.agency_members set active=false where employee_id='usr-larissa'");
   await as('usr-larissa');assert.equal((await db.query('select public.agency_can_adjust_ponto() as allowed')).rows[0].allowed,false);
  });
+ await t.test('finance member reads all points and finances, writes finance only and cannot correct attendance',async()=>{
+  await db.exec('reset role');actors['usr-bruna-financeiro']=randomUUID();
+  await db.query('insert into auth.users(id) values($1)',[actors['usr-bruna-financeiro']]);
+  await db.query("insert into public.agency_members(employee_id,user_id,role,employee,active) select 'usr-bruna-financeiro',$1,'interno',(employee-'attendance_adjustment_access')||'{\"id\":\"usr-bruna-financeiro\",\"nome\":\"Bruna Financeiro\",\"funcao\":\"interno\"}'::jsonb,true from public.agency_members where employee_id='usr-carol'",[actors['usr-bruna-financeiro']]);
+  await db.query("insert into public.agency_records(kind,id,data) values('events','private-event','{\"id\":\"private-event\",\"secret\":true}'),('salarios','payroll-test','{\"id\":\"payroll-test\",\"employee_id\":\"usr-mi\",\"valor_base\":2000}')");
+  await as('usr-bruna-financeiro');
+  const snap=(await db.query('select public.agency_snapshot() as result')).rows[0].result;
+  assert(!snap.records.some(r=>r.kind==='events'));assert(snap.records.some(r=>r.id===original.id));assert(snap.records.some(r=>r.id==='payroll-test'));
+  assert.equal((await db.query('select public.agency_can_adjust_ponto() as allowed')).rows[0].allowed,false);
+  await assert.rejects(adjust(4,'2026-12-08T23:00:00Z','Finance cannot edit points',randomUUID()),/restrito/);
+  await assert.rejects(db.query("select public.agency_create_manual_ponto('usr-mi',null,'2026-12-01T12:00:00Z','entrada','Finance cannot add punches',$1)",[randomUUID()]),/restrito/);
+  assert((await db.query("select public.agency_attendance_adjustment_records(true,null,null,null,0) as result")).rows[0].result.all_read);
+  const transaction={kind:'transacoes',id:'finance-test',expected:0,data:{id:'finance-test',tipo:'receita',categoria:'mensalidade_cliente',descricao:'Receita de teste',valor:100,status:'pendente'}};
+  await db.query('select public.agency_commit($1,$2)',[JSON.stringify([transaction]),randomUUID()]);
+  for(const kind of ['events','clients','banco_horas','deliverables'])await assert.rejects(db.query('select public.agency_commit($1,$2)',[JSON.stringify([{kind,id:'blocked',expected:0,data:{id:'blocked'}}]),randomUUID()]),/restrito/);
+ });
  }finally{await db.close();}
 });

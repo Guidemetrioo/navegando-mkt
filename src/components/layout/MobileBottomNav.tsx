@@ -1,5 +1,6 @@
 'use client';
 import { useAgenda, type AgendaView } from '@/context/AgendaContext';
+import { isFinanceMember } from '@/lib/workspace';
 import { canUserAccessView } from '@/lib/auth-users';
 import { MobileNavIcon, type MobileNavIconName } from './MobileNavIcon';
 
@@ -13,7 +14,8 @@ export function MobileBottomNav({ onOpenMenu, menuOpen }: { onOpenMenu: () => vo
     { view: 'ponto', label: 'Ponto', icon: 'ponto', active: currentView === 'ponto' },
     { view: 'reembolsos', label: 'Reembolsos', icon: 'reembolsos', active: currentView === 'reembolsos' },
   ];
-  const allowed = shortcuts.filter(item => canUserAccessView(role, item.view));
+  if (isFinanceMember(loggedEmployeeId)) shortcuts.push({view:'financeiro',label:'Financeiro',icon:'reembolsos',active:currentView==='financeiro'});
+  const allowed = shortcuts.filter(item => canUserAccessView(role, item.view, loggedEmployeeId));
 
   return (
     <nav
