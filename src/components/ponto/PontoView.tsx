@@ -1,4 +1,6 @@
 'use client';
+import type { PontoRegistro } from '@/types/database';
+import { PontoAdjustmentModal } from './PontoAdjustmentModal';
 import { PontoTypeBadge } from './PontoTypeBadge';
 import { IS_DEMO } from '@/lib/app-mode';
 
@@ -22,10 +24,24 @@ export function PontoView() {
     clients,
     openPontoModal,
     loggedEmployeeId,
+    refreshWorkspace,
+    toast,
   } = useAgenda();
 
   const currentMember = employees.find((e) => e.id === loggedEmployeeId);
   const isManagerOrOwner = currentMember?.funcao === 'dono' || currentMember?.funcao === 'gerente';
+
+  const [canAdjustPonto, setCanAdjustPonto] = useState(false);
+  const [adjustingPonto, setAdjustingPonto] = useState<PontoRegistro | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/ponto/adjustments', { cache: 'no-store', signal: controller.signal }).then(async response => {
+      const result = await response.json();
+      if (!controller.signal.aborted) setCanAdjustPonto(response.ok && result.allowed === true);
+    }).catch(() => { if (!controller.signal.aborted) setCanAdjustPonto(false); });
+    return () => controller.abort();
+  }, [loggedEmployeeId]);
+  const adjustmentAction = (ponto: PontoRegistro) => canAdjustPonto ? <button type="button" onClick={() => setAdjustingPonto(ponto)} className="min-h-11 px-2 text-xs font-semibold text-[var(--ui-accent)] hover:underline">Ajustar ponto</button> : null;
 
   // Estados do formulário de Upload de Atestado Médico
   const [atestadoData, setAtestadoData] = useState<string>(() => todayInSaoPaulo());
@@ -459,7 +475,7 @@ export function PontoView() {
                     {p.employee ? <EmployeeBadge employee={p.employee} size="md" showRole /> : <span>{p.employee_id}</span>}
                   </div>
 
-                  <PontoTypeBadge tipo={p.tipo} />
+                  <div className="flex flex-col items-end gap-1"><PontoTypeBadge tipo={p.tipo} />{adjustmentAction(p)}</div>
                 </div>
 
                 {/* Corpo: Foto e Detalhes */}
@@ -587,6 +603,7 @@ export function PontoView() {
                   <th className="py-3 px-4">Restaurante / Local</th>
                   <th className="py-3 px-4">Geolocalização (GPS)</th>
                   <th className="py-3 px-4">Mapa</th>
+                  {canAdjustPonto && <th className="py-3 px-4">Ajuste</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ui-border)] dark:divide-[var(--ui-border)] divide-slate-100">
@@ -665,6 +682,7 @@ export function PontoView() {
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       </td>
+                      {canAdjustPonto && <td className="py-2.5 px-4">{adjustmentAction(p)}</td>}
                     </tr>
                   );
                 })}
@@ -733,6 +751,8 @@ export function PontoView() {
           </div>
         </div>
       )}
+      {adjustingPonto && <PontoAdjustmentModal key={adjustingPonto.id} ponto={adjustingPonto} onClose={() => setAdjustingPonto(null)} onSaved={async () => { await refreshWorkspace(); toast('Ajuste confirmado na base central, com histórico preservado.', 'success'); }} />}
+
     </div>
   );
 }

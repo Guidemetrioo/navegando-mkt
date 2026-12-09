@@ -1773,7 +1773,10 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         mentions: enrichedMentions,
         socialAccounts,
         pontos: canManage || isViewerOnly ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId),
-        addPonto: (entry) => guarded(entry.employee_id === loggedEmployeeId, addPonto)(entry),
+        addPonto: (entry) => {
+          if (!allowed(entry.employee_id === loggedEmployeeId)) throw new Error('Operação não permitida para este perfil ou estado de sincronização.');
+          return addPonto(entry);
+        },
         atestados: canManage ? atestados : atestados.filter((a) => a.employee_id === loggedEmployeeId),
         addAtestado: guarded(IS_DEMO, addAtestado),
         abonarAtestado: guarded(IS_DEMO && canManage, abonarAtestado),

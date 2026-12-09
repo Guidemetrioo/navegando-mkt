@@ -2,6 +2,8 @@
 import { isFilmmaker } from '@/lib/team-functions';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useOperationClock } from '@/lib/use-operation-clock';
+import { isEventOverdue } from '@/lib/operational-deadline';
 import { useAgenda } from '@/context/AgendaContext';
 import { compareOperationalDates } from '@/lib/calendar-focus';
 import { todayInSaoPaulo, parseDateIso } from '@/lib/date-utils';
@@ -122,6 +124,8 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     isViewerOnly,
   } = useAgenda();
 
+  const deadlineNow = useOperationClock();
+
   // Regras de permissão:
   // - Modelos podem editar APENAS o Briefing de Edição (no Briefing do Vídeo têm acesso somente leitura)
   // - Todos os outros membros podem alterar o Briefing dos Vídeos
@@ -196,7 +200,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   );
 
   // Filtro de busca e status na tela de cards de compromissos
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'pendentes' | 'feitos' | 'validados' | 'ajustes'>('todos');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'pendentes' | 'feitos' | 'validados' | 'ajustes' | 'atrasados'>('todos');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -284,15 +288,16 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     let pendentes = 0;
     let validados = 0;
     let ajustes = 0;
+    let atrasados = 0;
     for (const ev of recordingEvents) {
       if (isEventDoneForMode(ev)) feitos++;
-      else pendentes++;
-      const approved = isEventBriefingApproved(ev, briefingMode);
+      else { pendentes++; if (isEventOverdue(ev, deadlineNow)) atrasados++; }
+      const approved = briefingMode === 'video' && isEventBriefingApproved(ev, briefingMode);
       if (approved) validados++;
       else if (getEventBriefingAdjustment(ev, briefingMode).requested) ajustes++;
     }
-    return { total: recordingEvents.length, feitos, pendentes, validados, ajustes };
-  }, [recordingEvents, isEventDoneForMode, briefingMode]);
+    return { total: recordingEvents.length, feitos, pendentes, validados, ajustes, atrasados };
+  }, [recordingEvents, isEventDoneForMode, briefingMode, deadlineNow]);
 
   // Estatísticas completas de Análise de Performance de Briefings para Gestores
   const managerPerformanceStats = useMemo(() => {
@@ -372,9 +377,10 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   const filteredEvents = useMemo(() => {
     return recordingEvents.filter((ev) => {
       const done = isEventDoneForMode(ev);
-      const approved = isEventBriefingApproved(ev, briefingMode);
+      const approved = briefingMode === 'video' && isEventBriefingApproved(ev, briefingMode);
       const hasAdjustment = !approved && getEventBriefingAdjustment(ev, briefingMode).requested;
       if (statusFilter === 'pendentes' && done) return false;
+      if (statusFilter === 'atrasados' && (done || !isEventOverdue(ev, deadlineNow))) return false;
       if (statusFilter === 'feitos' && !done) return false;
       if (statusFilter === 'validados' && !approved) return false;
       if (statusFilter === 'ajustes' && !hasAdjustment) return false;
@@ -392,7 +398,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       }
       return true;
     });
-  }, [recordingEvents, statusFilter, searchQuery, clients, isEventDoneForMode, resolveEventEditorModels, briefingMode]);
+  }, [recordingEvents, statusFilter, searchQuery, clients, isEventDoneForMode, resolveEventEditorModels, briefingMode, deadlineNow]);
 
   const restaurantEvents = useMemo(() => {
     const groups = new Map<string, EventItem[]>();
@@ -774,7 +780,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
   // Função exclusiva para Gabriela e Larissa: Validar Briefing (muda a borda do card para azul)
   const handleToggleApproveEvent = (ev: EventItem, targetMode: BriefingCategoryMode = briefingMode) => {
-    if (!canApproveBriefing) return;
+    if (!canApproveBriefing || targetMode !== 'video') return;
     const currentlyApproved = isEventBriefingApproved(ev, targetMode);
     const nextApproved = !currentlyApproved;
     const nowIso = new Date().toISOString();
@@ -805,38 +811,22 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
     }));
 
     const raw = serializeDraftsToRaw(updatedDrafts);
-    const updatedEvent: EventItem =
-      targetMode === 'edicao'
+    const updatedEvent: EventItem = {
+      ...ev,
+      briefing_videos: mappedVideos,
+      briefing_gravacao: raw || ev.briefing_gravacao || null,
+      briefing_aprovado: nextApproved,
+      briefing_aprovado_por: nextApproved ? validatorDisplayName : null,
+      briefing_aprovado_em: nextApproved ? nowIso : null,
+      ...(nextApproved
         ? {
-            ...ev,
-            briefing_edicao_videos: mappedVideos,
-            briefing_edicao: raw || ev.briefing_edicao || null,
-            briefing_edicao_aprovado: nextApproved,
-            ...(nextApproved
-              ? {
-                  briefing_edicao_ajuste_solicitado: false,
-                  briefing_edicao_ajuste_texto: null,
-                  briefing_edicao_ajuste_por: null,
-                  briefing_edicao_ajuste_em: null,
-                }
-              : {}),
+            briefing_ajuste_solicitado: false,
+            briefing_ajuste_texto: null,
+            briefing_ajuste_por: null,
+            briefing_ajuste_em: null,
           }
-        : {
-            ...ev,
-            briefing_videos: mappedVideos,
-            briefing_gravacao: raw || ev.briefing_gravacao || null,
-            briefing_aprovado: nextApproved,
-            briefing_aprovado_por: nextApproved ? validatorDisplayName : null,
-            briefing_aprovado_em: nextApproved ? nowIso : null,
-            ...(nextApproved
-              ? {
-                  briefing_ajuste_solicitado: false,
-                  briefing_ajuste_texto: null,
-                  briefing_ajuste_por: null,
-                  briefing_ajuste_em: null,
-                }
-              : {}),
-          };
+        : {}),
+    };
 
     const res = saveEvent(updatedEvent, true);
     if (res?.success) {
@@ -910,10 +900,10 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
   // Função exclusiva para Gabriela e Larissa: Validar um card de vídeo individualmente
   const handleToggleApproveVideoCard = (videoId: string) => {
-    if (!canApproveBriefing || !activeEvent) return;
+    if (!canApproveBriefing || !activeEvent || briefingMode !== 'video') return;
     const nowIso = new Date().toISOString();
     const eventAlreadyAllApproved =
-      briefingMode === 'edicao' ? Boolean(activeEvent.briefing_edicao_aprovado) : Boolean(activeEvent.briefing_aprovado);
+      Boolean(activeEvent.briefing_aprovado);
 
     const updatedDrafts = videoDrafts.map((v) => {
       const currentCardApproved = Boolean(v.aprovado || eventAlreadyAllApproved);
@@ -957,38 +947,22 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         : mappedVideos.every((v) => Boolean(v.aprovado));
     const raw = serializeDraftsToRaw(updatedDrafts);
 
-    const updatedEvent: EventItem =
-      briefingMode === 'edicao'
+    const updatedEvent: EventItem = {
+      ...activeEvent,
+      briefing_videos: mappedVideos,
+      briefing_gravacao: raw || activeEvent.briefing_gravacao || null,
+      briefing_aprovado: allCardsApproved,
+      briefing_aprovado_por: allCardsApproved ? validatorDisplayName : null,
+      briefing_aprovado_em: allCardsApproved ? nowIso : null,
+      ...(allCardsApproved
         ? {
-            ...activeEvent,
-            briefing_edicao_videos: mappedVideos,
-            briefing_edicao: raw || activeEvent.briefing_edicao || null,
-            briefing_edicao_aprovado: allCardsApproved,
-            ...(allCardsApproved
-              ? {
-                  briefing_edicao_ajuste_solicitado: false,
-                  briefing_edicao_ajuste_texto: null,
-                  briefing_edicao_ajuste_por: null,
-                  briefing_edicao_ajuste_em: null,
-                }
-              : {}),
+            briefing_ajuste_solicitado: false,
+            briefing_ajuste_texto: null,
+            briefing_ajuste_por: null,
+            briefing_ajuste_em: null,
           }
-        : {
-            ...activeEvent,
-            briefing_videos: mappedVideos,
-            briefing_gravacao: raw || activeEvent.briefing_gravacao || null,
-            briefing_aprovado: allCardsApproved,
-            briefing_aprovado_por: allCardsApproved ? validatorDisplayName : null,
-            briefing_aprovado_em: allCardsApproved ? nowIso : null,
-            ...(allCardsApproved
-              ? {
-                  briefing_ajuste_solicitado: false,
-                  briefing_ajuste_texto: null,
-                  briefing_ajuste_por: null,
-                  briefing_ajuste_em: null,
-                }
-              : {}),
-          };
+        : {}),
+    };
 
     saveEvent(updatedEvent, true);
     const targetCard = updatedDrafts.find((v) => v.id === videoId);
@@ -1349,7 +1323,9 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   // ============================================================================
   if (!activeEvent) {
     return (
-      <div className="briefing-page space-y-6">
+      <div className="briefing-page space-y-6" onClickCapture={event => {
+        if (!(event.target as Element).closest('[data-briefing-indicators]')) setPerformanceOpen(false);
+      }}>
         {renderModelReadOnlyBanner()}
 
         {/* Cabeçalho e Resumo */}
@@ -1382,31 +1358,15 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
           {/* Indicadores Rápidos */}
           <div className="briefing-summary flex flex-wrap items-center gap-2.5">
-            <div className="px-3.5 py-2 rounded-xl bg-[var(--ui-page)] border border-[var(--ui-border)] flex items-center gap-2.5">
-              <Calendar className="w-4 h-4 text-zinc-400" />
-              <div>
-                <div className="text-[10px] uppercase font-bold text-zinc-400">Compromissos</div>
-                <div className="text-sm font-extrabold text-foreground">{counts.total}</div>
-              </div>
-            </div>
-
-            <div className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-400" />
-              <div>
-                <div className="text-[10px] uppercase font-bold text-amber-300/80">Pendentes</div>
-                <div className="text-sm font-extrabold text-amber-400">{counts.pendentes}</div>
-              </div>
-            </div>
-
-            <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <div>
-                <div className="text-[10px] uppercase font-bold text-emerald-300/80">
-                  {briefingMode === 'edicao' ? 'Edição Feita' : 'Briefing Feito'}
-                </div>
-                <div className="text-sm font-extrabold text-emerald-400">{counts.feitos}</div>
-              </div>
-            </div>
+            {[
+              { key: 'todos' as const, label: 'Compromissos', value: counts.total, tone: 'neutral' },
+              { key: 'pendentes' as const, label: 'Pendentes', value: counts.pendentes, tone: 'amber' },
+              { key: 'feitos' as const, label: briefingMode === 'edicao' ? 'Edição Feita' : 'Briefing Feito', value: counts.feitos, tone: 'green' },
+              { key: 'atrasados' as const, label: 'Atrasados', value: counts.atrasados, tone: 'red' },
+            ].map(metric => <button key={metric.key} type="button" className="briefing-stat" data-tone={metric.tone} aria-pressed={statusFilter === metric.key}
+              onClick={() => { setStatusFilter(metric.key); setSearchQuery(''); setFiltersOpen(false); setViewStyle('cards'); }}>
+              <span>{metric.label}</span><strong>{metric.value}</strong>
+            </button>)}
 
             {!isReadOnly && (
               <button
@@ -1446,7 +1406,8 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                   { key: 'todos' as const, label: 'Todos', count: counts.total, activeClass: 'bg-[var(--ui-accent)] text-white' },
                   { key: 'pendentes' as const, label: 'Pendentes', count: counts.pendentes, activeClass: 'bg-amber-500 text-zinc-950' },
                   { key: 'feitos' as const, label: 'Feitos', count: counts.feitos, activeClass: 'bg-emerald-500 text-zinc-950' },
-                  { key: 'validados' as const, label: 'Validados', count: counts.validados, activeClass: 'bg-[#38bdf8] text-black' },
+                  ...(briefingMode === 'video' ? [{ key: 'validados' as const, label: 'Validados', count: counts.validados, activeClass: 'bg-[#38bdf8] text-black' }] : []),
+                  { key: 'atrasados' as const, label: 'Atrasados', count: counts.atrasados, activeClass: 'bg-rose-500 text-white' },
                   { key: 'ajustes' as const, label: 'Ajustes', count: counts.ajustes, activeClass: 'bg-amber-500 text-black' },
                 ].map((opt) => (
                   <button
@@ -1470,7 +1431,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             )}
           </div>
 
-            {canManage && <button type="button" onClick={() => setPerformanceOpen(value => !value)}
+            {canManage && <button type="button" data-briefing-indicators="true" onClick={() => setPerformanceOpen(value => !value)}
               aria-expanded={performanceOpen} aria-controls="briefing-performance-panel"
               className="flex h-11 w-full min-w-0 items-center justify-center whitespace-nowrap rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 text-xs font-bold text-zinc-200 hover:bg-[var(--ui-raised)]">
               {performanceOpen ? 'Ocultar indicadores' : 'Ver indicadores'}
@@ -1622,6 +1583,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
               }
               return { tone: 'red', badgeText: 'Sem briefings' };
             }}
+            getEventCompletion={ev => (Number(hasVideoBriefingDone(ev)) + Number(hasEditingBriefingDone(ev))) / 2}
             onSelectEvent={(ev) => handleOpenEventBriefing(ev, briefingMode)}
           />
         ) : filteredEvents.length === 0 ? (
@@ -1639,7 +1601,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
             {restaurantEvents.map((ev) => {
               const client = ev.client || clients.find((c) => c.id === ev.client_id);
               const done = isEventDoneForMode(ev);
-              const isApproved = isEventBriefingApproved(ev, briefingMode);
+              const isApproved = briefingMode === 'video' && isEventBriefingApproved(ev, briefingMode);
               const restaurantRecordings = recordingEvents.filter((event) => event.client_id === ev.client_id);
               const videoCount = restaurantRecordings.reduce(
                 (sum, event) => sum + countEventVideosForMode(event),
@@ -1719,7 +1681,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>{briefingMode === 'edicao' ? 'Edição Feita' : 'Briefing Feito'}</span>
                             </span>
-                            {!isApproved && !getEventBriefingAdjustment(ev, briefingMode).requested && (
+                            {briefingMode === 'video' && !isApproved && !getEventBriefingAdjustment(ev, briefingMode).requested && (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-500/10 text-sky-300 border border-sky-400/35">
                                 <Clock className="w-3 h-3" />
                                 <span>Aguardando Validação</span>
@@ -1835,7 +1797,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                       {/* Botões exclusivos para Gabriela e Larissa: Validar Briefing e Ajustar */}
                       {canApproveBriefing && (
                         <>
-                          <button
+                          {briefingMode === 'video' && (<button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -1850,7 +1812,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                           >
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>{isApproved ? 'Validado ✓' : 'Validar'}</span>
-                          </button>
+                          </button>)}
 
                           <button
                             type="button"
@@ -1957,13 +1919,15 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
   const displayClient = activeClient?.nome || 'Restaurante';
   const displayDate = fmtDate(activeEvent.data);
   const isCurrentlyDone = isEventDoneForMode(activeEvent);
-  const isCurrentlyApproved = isEventBriefingApproved(activeEvent, briefingMode);
+  const isCurrentlyApproved = briefingMode === 'video' && isEventBriefingApproved(activeEvent, briefingMode);
   const activeEditorModels = activeEvent ? resolveEventEditorModels(activeEvent) : [];
   const activeEditorModel =
     employees.find((e) => e.id === selectedEditorModelId) || activeEditorModels[0] || null;
 
   return (
-    <div className="briefing-page space-y-6">
+    <div className="briefing-page space-y-6" onClickCapture={event => {
+        if (!(event.target as Element).closest('[data-briefing-indicators]')) setPerformanceOpen(false);
+      }}>
       {renderModelReadOnlyBanner()}
 
       {/* Barra Superior do Compromisso Selecionado */}
@@ -2021,7 +1985,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
                     <CheckCircle2 className="w-3 h-3" />
                     {briefingMode === 'edicao' ? 'Briefing de Edição Feito' : 'Briefing Feito'}
                   </span>
-                  {!isCurrentlyApproved && !getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
+                  {briefingMode === 'video' && !isCurrentlyApproved && !getEventBriefingAdjustment(activeEvent, briefingMode).requested && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-300 border border-sky-400/35">
                       <Clock className="w-3 h-3" />
                       Aguardando Validação
@@ -2056,7 +2020,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
         <div className="briefing-editor-actions flex flex-wrap items-center gap-2.5">
           {canApproveBriefing && (
             <>
-              <button
+              {briefingMode === 'video' && (<button
                 type="button"
                 onClick={() => handleToggleApproveEvent(activeEvent, briefingMode)}
                 className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
@@ -2068,7 +2032,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>{isCurrentlyApproved ? 'Validado' : 'Validar'}</span>
-              </button>
+              </button>)}
 
               <button
                 type="button"
@@ -2295,7 +2259,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
       {/* Grid de Cards Separados por Vídeo */}
       <div className="briefing-videos grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         {videoDrafts.map((video, index) => {
-          const isCardApproved = Boolean(video.aprovado || isCurrentlyApproved);
+          const isCardApproved = briefingMode === 'video' && Boolean(video.aprovado || isCurrentlyApproved);
 
           return (
             <article
@@ -2343,7 +2307,7 @@ export function BriefingView({ initialMode }: BriefingViewProps = {}) {
 
                 <div className="flex items-center gap-2">
                   {/* Botão exclusivo para Gabriela e Larissa: Validar este card de vídeo */}
-                  {canApproveBriefing && (
+                  {canApproveBriefing && briefingMode === 'video' && (
                     <button
                       type="button"
                       onClick={() => handleToggleApproveVideoCard(video.id)}

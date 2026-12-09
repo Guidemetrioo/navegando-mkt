@@ -32,7 +32,8 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
     logout,
   } = useAgenda();
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [desktopCollapsed, setIsCollapsed] = useState(false);
+  const isCollapsed = desktopCollapsed && !isMobileOpen;
   const currentMember = employees.find((e) => e.id === loggedEmployeeId) || employees[0];
 
   // Contagens para badges
@@ -235,8 +236,8 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
                 id="close-workspace-navigation"
                 type="button"
                 onClick={onCloseMobile}
-                style={{ color: '#eef7fa', WebkitTextFillColor: '#eef7fa', backgroundColor: '#182b3a' }}
-                className="flex lg:hidden p-1.5 rounded-xl text-[#eef7fa] hover:text-white bg-[#182b3a] hover:bg-[var(--ui-hover)] border border-[#244052] transition-colors cursor-pointer"
+                style={{ color: '#eef7fa', WebkitTextFillColor: '#eef7fa', backgroundColor: 'transparent' }}
+                className="flex lg:hidden items-center min-h-11 px-2 text-sm cursor-pointer bg-transparent border-0 rounded-none"
                 title="Fechar menu"
                data-text-action="true"><span className="text-action-label" style={{ color: '#eef7fa' }}>{"Fechar"}</span></button>
             )}

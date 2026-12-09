@@ -42,11 +42,16 @@ export function MobileMonthCalendar({ selfOnly = false }: { selfOnly?: boolean }
         {cells.map((day,index) => {
           if (!day) return <div className="mobile-calendar-blank" key={`blank-${index}`} aria-hidden="true" />;
           const iso = `${prefix}-${String(day).padStart(2,'0')}`;
-          const count = events.filter(event => event.data === iso).length;
+          const dayEvents = events.filter(event => event.data === iso).sort((a,b) => a.hora_inicio.localeCompare(b.hora_inicio));
+          const count = dayEvents.length;
+          const first = dayEvents[0];
           return <button key={iso} type="button" className="mobile-calendar-day" data-today={iso===today} data-selected={iso===chosen} data-past={iso < today}
             aria-current={iso===today ? 'date' : undefined} aria-pressed={iso===chosen}
-            aria-label={`${day} de ${MONTH_NAMES[month]}, ${count} compromissos`} onClick={() => setSelected(iso)}>
+            aria-label={`${day} de ${MONTH_NAMES[month]}, ${count} compromissos${first ? `: ${dayEvents.map(e => e.client?.nome || e.local || 'Compromisso').join(', ')}` : ''}`} onClick={() => setSelected(iso)}>
             <span className="calendar-day-number">{day}</span>
+            <span className="mobile-day-appointments">{dayEvents.map(event => <span className="mobile-day-preview" key={event.id} title={`${event.hora_inicio.slice(0,5)} - ${event.client?.nome || event.local || 'Compromisso'}`}>
+              <time>{event.hora_inicio.slice(0,5)}</time><span>{event.client?.nome || event.local || 'Compromisso'}</span>
+            </span>)}</span>
             <span className="mobile-calendar-markers" aria-hidden="true">{Array.from({length:Math.min(count,3)},(_,i)=><span key={i} />)}</span>
           </button>;
         })}

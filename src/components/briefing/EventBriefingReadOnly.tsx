@@ -181,50 +181,30 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
   };
 
   const handleToggleValidate = (mode: BriefingCategoryMode) => {
-    if (!canValidateBriefing || !event.id) return;
+    if (!canValidateBriefing || !event.id || mode !== 'video') return;
     const currentlyApproved = isEventBriefingApproved(event, mode);
     const nextApproved = !currentlyApproved;
     const nowIso = new Date().toISOString();
-    const updated: EventItem =
-      mode === 'edicao'
+    const updated: EventItem = {
+      ...event,
+      briefing_aprovado: nextApproved,
+      briefing_aprovado_por: nextApproved ? validatorName : null,
+      briefing_aprovado_em: nextApproved ? nowIso : null,
+      briefing_videos: (event.briefing_videos || []).map((v) => ({
+        ...v,
+        aprovado: nextApproved,
+        aprovadoPor: nextApproved ? validatorName : undefined,
+        aprovadoEm: nextApproved ? nowIso : undefined,
+      })),
+      ...(nextApproved
         ? {
-            ...event,
-            briefing_edicao_aprovado: nextApproved,
-            briefing_edicao_videos: (event.briefing_edicao_videos || []).map((v) => ({
-              ...v,
-              aprovado: nextApproved,
-              aprovadoPor: nextApproved ? validatorName : undefined,
-              aprovadoEm: nextApproved ? nowIso : undefined,
-            })),
-            ...(nextApproved
-              ? {
-                  briefing_edicao_ajuste_solicitado: false,
-                  briefing_edicao_ajuste_texto: null,
-                  briefing_edicao_ajuste_por: null,
-                  briefing_edicao_ajuste_em: null,
-                }
-              : {}),
+            briefing_ajuste_solicitado: false,
+            briefing_ajuste_texto: null,
+            briefing_ajuste_por: null,
+            briefing_ajuste_em: null,
           }
-        : {
-            ...event,
-            briefing_aprovado: nextApproved,
-            briefing_aprovado_por: nextApproved ? validatorName : null,
-            briefing_aprovado_em: nextApproved ? nowIso : null,
-            briefing_videos: (event.briefing_videos || []).map((v) => ({
-              ...v,
-              aprovado: nextApproved,
-              aprovadoPor: nextApproved ? validatorName : undefined,
-              aprovadoEm: nextApproved ? nowIso : undefined,
-            })),
-            ...(nextApproved
-              ? {
-                  briefing_ajuste_solicitado: false,
-                  briefing_ajuste_texto: null,
-                  briefing_ajuste_por: null,
-                  briefing_ajuste_em: null,
-                }
-              : {}),
-          };
+        : {}),
+    };
 
     const res = saveEvent(updated, true);
     if (res.success) {
@@ -277,7 +257,7 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
   };
 
   const renderValidationSection = (mode: BriefingCategoryMode) => {
-    const approved = isEventBriefingApproved(event, mode);
+    const approved = mode === 'video' && isEventBriefingApproved(event, mode);
     const approver = getEventBriefingApprover(event, mode);
     const adjustment = getEventBriefingAdjustment(event, mode);
     const editor = getEventBriefingEditor(event, mode);
@@ -309,7 +289,7 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
 
           {canValidateBriefing && (
             <div className="flex items-center gap-2">
-              <button
+              {mode === 'video' && (<button
                 type="button"
                 onClick={() => handleToggleValidate(mode)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
@@ -320,7 +300,7 @@ export function EventBriefingReadOnly({ event }: { event: EventItem }) {
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>{approved ? 'Validado ✓' : 'Validar Briefing'}</span>
-              </button>
+              </button>)}
 
               <button
                 type="button"

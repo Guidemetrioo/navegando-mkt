@@ -1,9 +1,10 @@
 'use client';
+import { useOperationClock } from '@/lib/use-operation-clock';
+import { isEventOverdue } from '@/lib/operational-deadline';
 import { isFilmmaker } from '@/lib/team-functions';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
-import { EventItem } from '@/types/database';
 import { EmployeeBadge } from '@/components/agenda/EmployeeBadge';
 import {
   ScheduleStatusCalendar,
@@ -12,7 +13,7 @@ import {
 import { compareOperationalDates } from '@/lib/calendar-focus';
 import { todayInSaoPaulo, parseDateIso } from '@/lib/date-utils';
 import { NavegandoLogo } from '@/components/brand/NavegandoLogo';
-import { FileText, Search, Filter, Calendar, Building, CheckCircle2, Clock, ExternalLink, FolderOpen, AlertTriangle, Camera, Star, Plus, RefreshCw, Download } from 'lucide-react';
+import { FileText, Search, Filter, Calendar, CheckCircle2, Clock, ExternalLink, FolderOpen, AlertTriangle, Plus, RefreshCw, Download } from 'lucide-react';
 
 export function ProductionReportsView() {
   const {
@@ -26,15 +27,19 @@ export function ProductionReportsView() {
     toast,
   } = useAgenda();
 
+  const deadlineNow = useOperationClock();
+
   // Filtros
   const [selectedClientId, setSelectedClientId] = useState<string>('all');
   const [selectedDate, setSelectedDate] = useState<string>(() => todayInSaoPaulo());
   const [selectedFilmmakerId, setSelectedFilmmakerId] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'preenchido' | 'pendente'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'preenchido' | 'pendente' | 'atrasados' | 'otima'>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [newReportOpen, setNewReportOpen] = useState(false);
   const [viewStyle, setViewStyle] = useState<'cards' | 'agenda'>('agenda');
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => parseDateIso(todayInSaoPaulo()));
+
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   // Filtrar apenas eventos relevantes para produção de vídeo (restrito ao próprio filmmaker se não for gestor)
   const productionEvents = useMemo(() => {
@@ -64,6 +69,8 @@ export function ProductionReportsView() {
       const isPreenchido = Boolean(ev.relatorio_filmmaker?.preenchido);
       if (statusFilter === 'preenchido' && !isPreenchido) return false;
       if (statusFilter === 'pendente' && isPreenchido) return false;
+      if (statusFilter === 'atrasados' && (isPreenchido || !isEventOverdue(ev, deadlineNow))) return false;
+      if (statusFilter === 'otima' && (!isPreenchido || ev.relatorio_filmmaker?.avaliacao_sessao !== 'otima')) return false;
 
       // Busca por texto
       if (searchTerm.trim()) {
@@ -86,7 +93,7 @@ export function ProductionReportsView() {
 
       return true;
     });
-  }, [productionEvents, selectedClientId, selectedFilmmakerId, statusFilter, searchTerm]);
+  }, [productionEvents, selectedClientId, selectedFilmmakerId, statusFilter, searchTerm, deadlineNow]);
 
   const filteredEvents = useMemo(() => {
     if (!selectedDate) return filteredEventsWithoutDate;
@@ -103,11 +110,12 @@ export function ProductionReportsView() {
     );
     const mediaTakes = relatoriosPreenchidos > 0 ? Math.round(totalTakes / relatoriosPreenchidos) : 0;
     const sessoesOtimas = productionEvents.filter(
-      (e) => e.relatorio_filmmaker?.avaliacao_sessao === 'otima'
+      (e) => e.relatorio_filmmaker?.preenchido && e.relatorio_filmmaker?.avaliacao_sessao === 'otima'
     ).length;
 
     return {
       totalSessoes,
+      atrasados: productionEvents.filter(e => !e.relatorio_filmmaker?.preenchido && isEventOverdue(e, deadlineNow)).length,
       restaurantesAtendidos: new Set(productionEvents.filter(e => e.relatorio_filmmaker?.preenchido).map(e => e.client_id)).size,
       relatoriosPreenchidos,
       taxaPreenchimento: totalSessoes > 0 ? Math.round((relatoriosPreenchidos / totalSessoes) * 100) : 0,
@@ -115,7 +123,7 @@ export function ProductionReportsView() {
       mediaTakes,
       sessoesOtimas,
     };
-  }, [productionEvents]);
+  }, [productionEvents, deadlineNow]);
 
   const handleClearFilters = () => {
     setSelectedClientId('all');
@@ -124,6 +132,12 @@ export function ProductionReportsView() {
     setStatusFilter('all');
     setSearchTerm('');
     toast('Filtros redefinidos.', 'info');
+  };
+
+  const applyReportMetric = (next: 'preenchido' | 'atrasados' | 'otima') => {
+    setSelectedClientId('all'); setSelectedDate(''); setSelectedFilmmakerId('all'); setSearchTerm('');
+    setStatusFilter(next); setViewStyle('cards');
+    requestAnimationFrame(() => { resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); resultsRef.current?.focus({ preventScroll: true }); });
   };
 
   const handleExportSummary = () => {
@@ -184,7 +198,7 @@ export function ProductionReportsView() {
       </div>
 
       {/* 4. LISTA DE CARDS OU AGENDA DE RELATÓRIOS POR DIA */}
-      <div className="flex flex-col gap-4">
+      <div ref={resultsRef} tabIndex={-1} aria-label="Resultados dos relatórios" className="flex flex-col gap-4 scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 px-1">
           <span>
             Exibindo <strong>{filteredEvents.length}</strong> relatórios de gravação
@@ -425,77 +439,19 @@ export function ProductionReportsView() {
           </div>
         )}
       </div>
-      {/* 2. STATS CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Gravações Relatadas</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-foreground font-heading">
-              {stats.relatoriosPreenchidos}
-            </span>
-            <span className="text-xs text-zinc-500">/ {stats.totalSessoes} sessoes</span>
-          </div>
-          <div className="w-full bg-[var(--ui-raised)] rounded-full h-1.5 mt-2 overflow-hidden">
-            <div
-              className="bg-emerald-500 h-full rounded-full transition-all"
-              style={{ width: `${stats.taxaPreenchimento}%` }}
-            />
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-1">
-            {stats.taxaPreenchimento}% de preenchimento
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Total de Takes Gravados</span>
-            <Camera className="w-4 h-4 text-[#38bdf8]" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-[#38bdf8] font-heading">
-              {stats.totalTakes}
-            </span>
-            <span className="text-xs text-zinc-400">takes</span>
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-3">
-            Média de {stats.mediaTakes} takes por visita ao restaurante
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Sessões Impecáveis</span>
-            <Star className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-amber-400 font-heading">
-              {stats.sessoesOtimas}
-            </span>
-            <span className="text-xs text-zinc-500">avaliações ótimas</span>
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-3">
-            Gravações sem atrasos nem imprevistos
-          </span>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-zinc-400 text-xs">
-            <span>Restaurantes Atendidos</span>
-            <Building className="w-4 h-4 text-[var(--ui-accent)]" />
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl sm:text-3xl font-black text-foreground font-heading">
-              {stats.restaurantesAtendidos}
-            </span>
-            <span className="text-xs text-zinc-500">com relatórios registrados</span>
-          </div>
-          <span className="text-[10px] text-zinc-400 mt-3">
-            Restaurantes cadastrados na base central
-          </span>
-        </div>
+      {/* Indicators filter the actual reports instead of only displaying totals. */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="Indicadores de relatórios">
+        {[
+          { label: 'Gravações Relatadas', value: stats.relatoriosPreenchidos, note: `${stats.taxaPreenchimento}% de ${stats.totalSessoes} sessões`, filter: 'preenchido' as const, tone: 'text-emerald-400' },
+          { label: 'Relatórios Atrasados', value: stats.atrasados, note: 'Gravações encerradas sem relatório', filter: 'atrasados' as const, tone: 'text-rose-400' },
+          { label: 'Sessões Impecáveis', value: stats.sessoesOtimas, note: 'Avaliações ótimas', filter: 'otima' as const, tone: 'text-amber-400' },
+          { label: 'Restaurantes Atendidos', value: stats.restaurantesAtendidos, note: 'Com relatórios registrados', filter: 'preenchido' as const, tone: 'text-[var(--ui-accent)]' },
+        ].map(metric => <button key={metric.label} type="button" onClick={() => applyReportMetric(metric.filter)}
+          className="p-4 min-w-0 text-left rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] flex flex-col gap-2 hover:border-[var(--ui-accent)] focus-visible:outline-2 focus-visible:outline-[var(--ui-accent)] cursor-pointer">
+          <span className="text-xs text-zinc-400">{metric.label}</span>
+          <strong className={`text-2xl sm:text-3xl font-black ${metric.tone}`}>{metric.value}</strong>
+          <span className="text-[10px] text-zinc-400">{metric.note}</span>
+        </button>)}
       </div>
 
       {/* 3. BARRA DE FILTROS: DIA E CLIENTE */}
@@ -595,6 +551,8 @@ export function ProductionReportsView() {
               <option value="all">Todos os Status</option>
               <option value="preenchido">Relatórios Preenchidos</option>
               <option value="pendente">Relatórios Pendentes</option>
+              <option value="atrasados">Relatórios Atrasados</option>
+              <option value="otima">Sessões Impecáveis</option>
             </select>
           </div>
         </div>

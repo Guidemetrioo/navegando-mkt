@@ -1,4 +1,6 @@
 'use client';
+import Image from 'next/image';
+import { wazeDestination } from '@/lib/waze';
 import { PONTO_LABELS } from '@/lib/ponto-flow';
 
 import { useAgenda } from '@/context/AgendaContext';
@@ -58,7 +60,21 @@ export function ControlCenterDashboard() {
     <section className="cc-stats" aria-label="Resumo da operação">{stats.map(({label,value,note,Icon,tone}) => <article className="cc-card cc-stat" key={label}><div className="cc-stat-label"><span>{label}</span><Icon size={15} className={`cc-tone-${tone}`} /></div><strong>{String(value).padStart(2,'0')}</strong><span className="cc-stat-note">{note}</span></article>)}</section>
     <div className="cc-main-grid">
       <section className="cc-card"><div className="cc-card-heading"><h2>Agenda de hoje</h2><button className="cc-link" onClick={() => setCurrentView(canManage ? 'mes' : 'minha-agenda')}>Ver agenda <ArrowRight size={13}/></button></div>
-        {todayEvents.length ? todayEvents.slice(0,4).map(event => <button className="cc-agenda-row" key={event.id} onClick={() => canManage ? openEditEventModal(event) : setCurrentView('minha-agenda')}><time>{event.hora_inicio.slice(0,5)}</time><span className="cc-event-copy"><strong>{event.tipo === 'gravacao' ? 'Captação' : 'Compromisso'} · {clientName(event.client_id)}</strong><small>{canManage ? (event.assigned_employee_ids?.map(employeeName).join(' · ') || 'Equipe a definir') : employeeName(member.id)}</small></span><span className={`cc-badge ${event.status === 'realizado' ? 'cc-badge-green' : 'cc-badge-blue'}`}>{event.status === 'realizado' ? 'Realizada' : event.status === 'confirmado' ? 'Confirmada' : 'Agendada'}</span></button>) : <p className="cc-empty">Nenhum compromisso programado para hoje.</p>}
+        {todayEvents.length ? todayEvents.slice(0,4).map(event => {
+          const client = clients.find(c => c.id === event.client_id);
+          const wazeUrl = wazeDestination(client, event.local);
+          const team = event.assigned_employee_ids?.map(employeeName).join(' · ');
+          return <article className="cc-agenda-item" key={event.id}>
+            <button type="button" className="cc-agenda-row" onClick={() => canManage ? openEditEventModal(event) : setCurrentView('minha-agenda')}>
+              <time>{event.hora_inicio.slice(0,5)}</time>
+              <span className="cc-event-copy"><strong>{event.tipo === 'gravacao' ? 'Captação' : 'Compromisso'} · {clientName(event.client_id)}</strong><small>{team ? `Equipe: ${team}` : 'Equipe a definir'}</small></span>
+            </button>
+            <div className="cc-agenda-actions">
+              <span className={`cc-badge ${event.status === 'realizado' ? 'cc-badge-green' : 'cc-badge-blue'}`}>{event.status === 'realizado' ? 'Realizada' : event.status === 'confirmado' ? 'Confirmada' : 'Agendada'}</span>
+              {wazeUrl ? <a className="cc-waze-link" href={wazeUrl} target="_blank" rel="noopener noreferrer" title="Abrir no Waze" aria-label={`Abrir ${clientName(event.client_id)} no Waze`}><Image src="/icons/waze.svg" width={24} height={24} alt="" aria-hidden="true"/></a> : <span className="cc-event-no-location">Local a definir</span>}
+            </div>
+          </article>;
+        }) : <p className="cc-empty">Nenhum compromisso programado para hoje.</p>}
       </section>
       <section className="cc-card"><div className="cc-card-heading"><h2>Atividade recente</h2></div><div className="cc-activities">{activities.length ? activities.map(a => <button key={a.id} className="cc-activity" onClick={() => setCurrentView(a.view)}><span className={`cc-activity-icon cc-tone-${a.kind === 'point' ? 'green' : a.kind === 'expense' ? 'amber' : 'blue'}`}>{a.kind === 'point' ? <Check size={14}/> : a.kind === 'expense' ? <Receipt size={14}/> : <FileText size={14}/>}</span><span><strong>{a.title}</strong><small>{a.sub}</small><time>{new Date(a.at).toLocaleDateString('pt-BR', { timeZone:'America/Sao_Paulo' })} · {time(a.at)}</time></span></button>) : <p className="cc-empty">Os registros da equipe aparecerão aqui.</p>}</div></section>
     </div>

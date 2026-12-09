@@ -36,6 +36,7 @@ interface ScheduleStatusCalendarProps {
   onSelectDay?: (dayIso: string) => void;
   getEventDetails?: (ev: EventItem) => string;
   isEventComplete?: (ev: EventItem) => boolean;
+  getEventCompletion?: (ev: EventItem) => number;
 }
 
 const TONE_BOX_CLASSES: Record<CalendarStatusTone, string> = {
@@ -84,6 +85,7 @@ export function ScheduleStatusCalendar({
   onSelectDay,
   getEventDetails,
   isEventComplete,
+  getEventCompletion,
 }: ScheduleStatusCalendarProps) {
   const todayIso = todayInSaoPaulo();
   const [mobilePickedDay, setMobilePickedDay] = useState<string>(todayIso);
@@ -185,8 +187,8 @@ export function ScheduleStatusCalendar({
             <div key={wIdx} className="grid grid-cols-7 divide-x divide-[var(--ui-border)]">
               {week.map((cell) => {
                 const dayEvents = eventsByDay.get(cell.iso) || [];
-                const completeCount = isEventComplete ? dayEvents.filter(isEventComplete).length : 0;
-                const completionFill = isEventComplete ? reportCompletionGradient(completeCount, dayEvents.length) : undefined;
+                const completeCount = getEventCompletion ? dayEvents.reduce((sum, ev) => sum + getEventCompletion(ev), 0) : isEventComplete ? dayEvents.filter(isEventComplete).length : 0;
+                const completionFill = isEventComplete || getEventCompletion ? reportCompletionGradient(completeCount, dayEvents.length) : undefined;
                 const isToday = cell.iso === todayIso;
                 const isSelected = activeMobileDay === cell.iso;
 
@@ -257,8 +259,8 @@ export function ScheduleStatusCalendar({
           {matrix.flat().map((cell) => {
             const dayEvents = eventsByDay.get(cell.iso) || [];
             const hasEvents = dayEvents.length > 0;
-            const completeCount = isEventComplete ? dayEvents.filter(isEventComplete).length : 0;
-            const completionFill = isEventComplete ? reportCompletionGradient(completeCount, dayEvents.length) : undefined;
+            const completeCount = getEventCompletion ? dayEvents.reduce((sum, ev) => sum + getEventCompletion(ev), 0) : isEventComplete ? dayEvents.filter(isEventComplete).length : 0;
+            const completionFill = isEventComplete || getEventCompletion ? reportCompletionGradient(completeCount, dayEvents.length) : undefined;
             const isSelected = activeMobileDay === cell.iso;
             const worstTone: CalendarStatusTone | null = !hasEvents
               ? null
