@@ -21,6 +21,8 @@ export interface CloudRecord { kind: Entity; id: string; data: Record<string, un
 export interface CloudSnapshot { member: Member; records: CloudRecord[]; }
 export interface Change { kind: Entity; id: string; expected: number; data: Record<string, unknown> | null; }
 export const emptyWorkspace = (): Workspace => ({ banco_horas: [], employees: [], clients: [], events: [], pontos: [], deliverables: [], reels: [], mentions: [], despesas: [], transacoes: [], salarios: [] });
+// Display eligibility only; each attendance mutation is authorized again by the database.
+export const isAttendanceEditor = (id?: string | null) => id === 'usr-alexandre' || id === 'usr-larissa';
 export const isFinanceMember = (id?: string | null) => id === 'usr-bruna-financeiro';
 export const isManager = (role: TeamRole | undefined) => role === 'dono' || role === 'gerente';
 export const isSelfOnlyRole = (role: TeamRole | undefined) =>

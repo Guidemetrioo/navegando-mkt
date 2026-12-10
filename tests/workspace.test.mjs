@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);require('./load-ts.cjs');
-const {mayAccess,canonical,same,emptyWorkspace,workspaceFrom,diffWorkspace,mergeWorkspace,validateChanges,validateCloudSnapshot,cloudSnapshotChanged,isSelfOnlyRole,isEventAssignedToMember,scopeSnapshotForMember}=require('../src/lib/workspace.ts');
+const {isAttendanceEditor,mayAccess,canonical,same,emptyWorkspace,workspaceFrom,diffWorkspace,mergeWorkspace,validateChanges,validateCloudSnapshot,cloudSnapshotChanged,isSelfOnlyRole,isEventAssignedToMember,scopeSnapshotForMember}=require('../src/lib/workspace.ts');
 const {saveToStorage,loadFromStorage,validateBackup}=require('../src/lib/storage-backup.ts');
 const {todayInSaoPaulo}=require('../src/lib/date-utils.ts');
 const {formatWhatsAppBriefingDocument,buildWhatsAppBriefingShareUrl}=require('../src/lib/briefing-whatsapp.ts');
@@ -136,7 +136,7 @@ test('standard briefing PDF document data builds Flor do Paraiso style metadata,
 
 
 test('the four editors can consult the full schedule and assigned team without granting management to other internal staff',()=>{
- const {mayAccess,scopeSnapshotForMember,isManager}=require('../src/lib/workspace.ts');
+ const {isAttendanceEditor,mayAccess,scopeSnapshotForMember,isManager}=require('../src/lib/workspace.ts');
  const event={kind:'events',id:'scheduled-restaurant',revision:1,data:{id:'scheduled-restaurant',assigned_employee_ids:['film-other','model-other'],data:'2026-12-04',hora_inicio:'10:00',hora_fim:'12:00'}};
  for(const id of ['usr-carol','usr-lucas','usr-guilherme-guimaraes','usr-matheus-malheiro']){
   for(const view of ['mes','semana','escala'])assert.equal(mayAccess('interno',view,id),true);
@@ -160,4 +160,9 @@ test('Bruna Financeiro only accesses attendance and financial modules',()=>{
  for(const view of ['home','mes','briefing','clientes','backups','escala','feedback','relatorios','arquivos','banco-horas','reembolsos'])assert(!mayAccess('interno',view,'usr-bruna-financeiro'));
  const scoped=scopeSnapshotForMember({member:{employee_id:'usr-bruna-financeiro',role:'interno',user_id:'test'},records:['events','deliverables','salarios','pontos','transacoes','clients'].map(kind=>({kind,id:kind,revision:1,data:{id:kind}}))});
  assert.deepEqual(scoped.records.map(r=>r.kind),['salarios','pontos','transacoes','clients']);
+});
+
+test('attendance adjustment controls remain available only to Alexandre and Larissa',()=>{
+ for(const id of ['usr-alexandre','usr-larissa'])assert.equal(isAttendanceEditor(id),true);
+ for(const id of [undefined,null,'','usr-bruna-financeiro','usr-felipe','usr-guilherme','usr-mi','usr-vitinho'])assert.equal(isAttendanceEditor(id),false);
 });

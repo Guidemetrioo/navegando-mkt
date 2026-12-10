@@ -5,6 +5,7 @@ import { useAgenda } from '@/context/AgendaContext';
 import { StatusDespesa, DespesaGravacao } from '@/types/database';
 import { todayInSaoPaulo } from '@/lib/date-utils';
 
+import { ReimbursementActions } from './ReimbursementActions';
 import { Receipt, CheckCircle2, Clock, Eye, DollarSign, FileText, Check, Sparkles } from 'lucide-react';
 
 export function ReembolsosView() {
@@ -522,6 +523,8 @@ export function ReembolsosView() {
                       <span className="text-base sm:text-lg font-black font-mono text-foreground">
                         R$ {item.valor.toFixed(2)}
                       </span>
+
+                      <ReimbursementActions item={item} />
 
                       {canManage && (
                         <div className="flex items-center gap-1.5">

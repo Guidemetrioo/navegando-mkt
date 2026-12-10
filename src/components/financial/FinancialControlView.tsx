@@ -1,5 +1,6 @@
 'use client';
 
+import { ReimbursementActions } from '../reembolsos/ReimbursementActions';
 import { FinancialInsights } from './FinancialInsights';
 import React, { useState, useMemo } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
@@ -950,6 +951,7 @@ export function FinancialControlView() {
                     <div className="flex flex-col gap-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-foreground text-sm">{d.descricao}</span>
+                        <ReimbursementActions item={d} />
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           isReimbursed
                             ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'

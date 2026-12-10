@@ -66,3 +66,14 @@ export async function POST(request: Request) {
     return Response.json(result.data, { headers: privateHeaders });
   } catch(error) { return apiFailure(error); }
 }
+
+export async function DELETE(request: Request) {
+ try {
+  checkOrigin(request); const {supabase}=await requireMember();
+  const body=await readJson(request) as Record<string,unknown>;
+  if(!body||typeof body.pointId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(body.pointId)||!Number.isSafeInteger(body.revision)||Number(body.revision)<1||typeof body.motivo!=='string'||body.motivo.trim().length<3||body.motivo.length>2000||typeof body.requestId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.requestId))throw new ApiError(400,'Informe o ponto e o motivo da exclusão.');
+  const result=await supabase.rpc('agency_delete_ponto',{p_id:body.pointId,p_expected:body.revision,p_motivo:body.motivo.trim(),p_request:body.requestId});
+  if(result.error){if(result.error.code==='42501')throw new ApiError(403,'Somente Alexandre e Larissa podem apagar pontos.');if(['40001','22023'].includes(result.error.code))throw new ApiError(409,result.error.message);if(result.error.code==='P0002')throw new ApiError(404,'Ponto não encontrado.');throw new ApiError(503,'Não foi possível confirmar a exclusão na base central.');}
+  return Response.json(result.data,{headers:privateHeaders});
+ }catch(error){return apiFailure(error);}
+}

@@ -3,7 +3,7 @@ import type { PontoRegistro } from '@/types/database';
 import { PontoAdjustmentsPanel } from './PontoAdjustmentsPanel';
 import { PontoAdjustmentModal } from './PontoAdjustmentModal';
 import { PontoTypeBadge } from './PontoTypeBadge';
-import { isFinanceMember } from '@/lib/workspace';
+import { isAttendanceEditor, isFinanceMember } from '@/lib/workspace';
 import { IS_DEMO } from '@/lib/app-mode';
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -33,16 +33,8 @@ export function PontoView() {
   const currentMember = employees.find((e) => e.id === loggedEmployeeId);
   const isManagerOrOwner = currentMember?.funcao === 'dono' || currentMember?.funcao === 'gerente' || isFinanceMember(loggedEmployeeId);
 
-  const [canAdjustPonto, setCanAdjustPonto] = useState(false);
+  const canAdjustPonto = isAttendanceEditor(loggedEmployeeId);
   const [adjustingPonto, setAdjustingPonto] = useState<PontoRegistro | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch('/api/ponto/adjustments', { cache: 'no-store', signal: controller.signal }).then(async response => {
-      const result = await response.json();
-      if (!controller.signal.aborted) setCanAdjustPonto(response.ok && result.allowed === true);
-    }).catch(() => { if (!controller.signal.aborted) setCanAdjustPonto(false); });
-    return () => controller.abort();
-  }, [loggedEmployeeId]);
   const adjustmentAction = (ponto: PontoRegistro) => canAdjustPonto ? <button type="button" onClick={() => setAdjustingPonto(ponto)}
     aria-label={`Ajustar ponto de ${ponto.employee?.nome || ponto.employee_id}, ${new Date(ponto.data_hora).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`}
     title="Ajustar este ponto" className="min-h-11 inline-flex items-center rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--ui-accent)]"><PontoTypeBadge tipo={ponto.tipo} /></button> : <PontoTypeBadge tipo={ponto.tipo} />;
