@@ -7,6 +7,7 @@ import { isAttendanceEditor, isFinanceMember } from '@/lib/workspace';
 import { IS_DEMO } from '@/lib/app-mode';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { pontoDateRange, type PontoPeriod } from '@/lib/ponto-date-range';
 import { todayInSaoPaulo } from '@/lib/date-utils';
 import { useAgenda } from '@/context/AgendaContext';
 import { filterPontoHistory, paginatePontoHistory } from '@/lib/ponto-history';
@@ -88,6 +89,11 @@ export function PontoView() {
   const [activeTab, setActiveTab] = useState<'cards' | 'tabela'>(isManagerOrOwner ? 'tabela' : 'cards');
   const [zoomPhoto, setZoomPhoto] = useState<{ url: string; nome: string; dataHora: string } | null>(null);
 
+  const [dateOptionsOpen, setDateOptionsOpen] = useState(false);
+  const applyPeriod = (period: PontoPeriod) => {
+    const range = pontoDateRange(period, todayInSaoPaulo());
+    setStartDate(range.start); setEndDate(range.end); setDateOptionsOpen(false);
+  };
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   useEffect(() => {
@@ -372,12 +378,19 @@ export function PontoView() {
               </select>
             </label>
           )}
-          <label className="flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
-            Data inicial
+          <div className="relative flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
+            <span>Data inicial</span>
+            <button type="button" aria-label="Data inicial: escolher período" aria-expanded={dateOptionsOpen} onClick={() => setDateOptionsOpen(!dateOptionsOpen)} className="h-12 w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-left text-base text-foreground">{startDate ? startDate.split('-').reverse().join('/') : 'Escolher período'} ▾</button>
+            {dateOptionsOpen && <div className="absolute left-0 top-full z-20 mt-2 w-64 max-w-[80vw] space-y-2 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 shadow-xl" onKeyDown={event => { if (event.key === 'Escape') setDateOptionsOpen(false); }}>
+              {([['month', 'Este mês'], ['last-month', 'Último mês'], ['three-months', 'Últimos 3 meses']] as const).map(([period, label]) => <button key={period} type="button" onClick={() => applyPeriod(period)} className="block min-h-10 w-full rounded-lg px-3 text-left text-foreground hover:bg-[var(--ui-raised)]">{label}</button>)}
+              <label className="flex flex-col gap-2">Data personalizada
             <input type="date" aria-label="Data inicial" value={startDate} max={endDate || undefined}
               onChange={e => setStartDate(e.target.value)}
               className="h-12 w-full min-w-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3 text-base text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]" />
-          </label>
+              </label>
+              <button type="button" onClick={() => setDateOptionsOpen(false)} className="min-h-10 w-full text-center text-foreground">Fechar</button>
+            </div>}
+          </div>
           <label className="flex min-w-0 flex-col gap-1.5 text-xs text-zinc-400">
             Data final
             <input type="date" aria-label="Data final" value={endDate} min={startDate || undefined}

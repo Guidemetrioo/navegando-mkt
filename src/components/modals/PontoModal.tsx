@@ -1,4 +1,6 @@
 'use client';
+import { pontoLocationBlock, LOCATION_OPTIONS } from '@/lib/ponto-location';
+import { suggestedPontoEvent } from '@/lib/ponto-schedule';
 import { todayInSaoPaulo } from '@/lib/date-utils';
 import { nextPonto, isInternalEmployee, PONTO_LABELS, INTERNAL_PONTO_SEQUENCE } from '@/lib/ponto-flow';
 
@@ -58,6 +60,9 @@ export function PontoModal() {
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
+  const [locationTimestamp, setLocationTimestamp] = useState<number | null>(null);
+  const [addressStatus, setAddressStatus] = useState('');
+  const [realStreet, setRealStreet] = useState<string | undefined>();
   const [realAddress, setRealAddress] = useState<string | null>(null);
   const [permissionState, setPermissionState] = useState<'prompt' | 'granted' | 'denied' | 'unsupported'>('prompt');
   const [isLocating, setIsLocating] = useState(false);
@@ -91,9 +96,10 @@ export function PontoModal() {
   const suggestedTipo = nextPonto(currentMember, pontos, new Date(), clientId || null);
   const tipo = manualTipo || suggestedTipo || 'saida';
   const dayCompleted = !manualTipo && suggestedTipo === null;
-  const readyToRegister = latitude !== null && longitude !== null && Boolean(accuracy) && permissionState === 'granted' && !isLocating && pontoSyncAllowsSubmission(syncStatus, IS_DEMO);
+  const locationBlock = pontoLocationBlock({ latitude, longitude, accuracy, timestamp: locationTimestamp }, permissionState, isLocating);
+  const readyToRegister = !locationBlock && pontoSyncAllowsSubmission(syncStatus, IS_DEMO);
 
-  const submissionBlock = pontoSubmissionBlock({ hasPhoto: Boolean(photoDataUrl), dayCompleted, status: syncStatus, demo: IS_DEMO });
+  const submissionBlock = pontoSubmissionBlock({ hasPhoto: Boolean(photoDataUrl), dayCompleted, status: syncStatus, demo: IS_DEMO }) || locationBlock;
   const canRetrySync = syncStatus === 'error' || syncStatus === 'conflict';
 
   // Iniciar webcam com suporte a Frontal/Traseira
@@ -182,9 +188,14 @@ export function PontoModal() {
   // Obter geolocalização real do navegador solicitando permissão ao dispositivo
   const requestGeolocation = useCallback(() => {
     const request = ++geoRequest.current;
-    setLatitude(null); setLongitude(null); setAccuracy(null); setPermissionState('prompt'); setRealAddress(null);
+    setLatitude(null); setLongitude(null); setAccuracy(null); setLocationTimestamp(null); setPermissionState('prompt'); setRealAddress(null); setRealStreet(undefined); setAddressStatus('');
     if (typeof window === 'undefined' || !navigator.geolocation) {
       setGeoError('Geolocalização não é suportada por este dispositivo.');
+      setPermissionState('unsupported');
+      return;
+    }
+    if (!window.isSecureContext) {
+      setGeoError('A localização exige uma conexão HTTPS. Abra o endereço oficial do sistema.');
       setPermissionState('unsupported');
       return;
     }
@@ -198,18 +209,23 @@ export function PontoModal() {
         const lng = pos.coords.longitude;
         setLatitude(lat);
         setLongitude(lng);
-        setAccuracy(Math.round(pos.coords.accuracy));
+        setAccuracy(pos.coords.accuracy);
+        setLocationTimestamp(pos.timestamp);
+        setAddressStatus('Consultando endereço…');
         setPermissionState('granted');
         setIsLocating(false);
 
         // Buscar endereço real reverso (Rua, Bairro, Cidade)
         try {
-          const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`);
+          const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`, { signal: AbortSignal.timeout(10000) });
           const data = await res.json();
           if (request === geoRequest.current && data.success && data.address) {
             setRealAddress(data.address);
+            setRealStreet(typeof data.street === 'string' ? data.street : undefined);
           }
+          if (request === geoRequest.current && !data.success) setAddressStatus(data.geocoding === 'not_configured' ? 'Coordenadas obtidas. Consulta de endereço não configurada.' : 'Coordenadas obtidas. Endereço não identificado.');
         } catch (e) {
+          if (request === geoRequest.current) setAddressStatus('Coordenadas obtidas. Não foi possível consultar o endereço.');
           console.warn('Erro ao obter endereço reverso:', e);
         }
       },
@@ -227,7 +243,7 @@ export function PontoModal() {
           setGeoError('Não foi possível obter a posição GPS precisa.');
         }
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      LOCATION_OPTIONS
     );
   }, []);
 
@@ -254,20 +270,13 @@ export function PontoModal() {
       setAtestadoArquivo('');
       setAtestadoNome('');
 
-      // Descobrir gravação de hoje para este membro
-      const todayIso = todayInSaoPaulo();
-      const scheduledEvent = eventsRef.current.find(
-        (ev) =>
-          ev.data === todayIso &&
-          (ev.assigned_employee_ids || []).includes(loggedEmployeeId)
-      );
-
-      const targetClientId =
-        pontoModalConfig?.preselectedClientId ||
-        (scheduledEvent ? scheduledEvent.client_id : '');
-
+      const openingMember = employees.find(e => e.id === loggedEmployeeId);
+      const scheduledEvent = suggestedPontoEvent(openingMember, eventsRef.current, pontos, new Date());
+      // A restaurant chosen explicitly in the agenda takes precedence over a suggestion.
+      const targetClientId = pontoModalConfig?.preselectedClientId || scheduledEvent?.client_id || '';
+      const targetEventId = pontoModalConfig?.preselectedEventId || (scheduledEvent?.client_id === targetClientId ? scheduledEvent.id : null);
       setClientId(targetClientId);
-      setEventId(pontoModalConfig?.preselectedEventId || (scheduledEvent ? scheduledEvent.id : null));
+      setEventId(targetEventId);
 
       // Open sensors only when there is a registration left to make.
       if (pontoModalConfig?.tipo || nextPonto(employees.find(e => e.id === loggedEmployeeId), pontos, new Date(), targetClientId || null)) {
@@ -277,6 +286,7 @@ export function PontoModal() {
     } else if (!isPontoModalOpen) {
       modalInitializedRef.current = false;
       stopCamera();
+      geoRequest.current++;
     }
   }, [
     isPontoModalOpen,
@@ -291,10 +301,34 @@ export function PontoModal() {
 
   useEffect(() => () => { stopCamera(); geoRequest.current++; }, [stopCamera]);
 
+  useEffect(() => {
+    if (!isPontoModalOpen || !navigator.permissions?.query) return;
+    let disposed = false;
+    let permission: PermissionStatus | undefined;
+    const changed = () => {
+      if (!permission || disposed) return;
+      setPermissionState(permission.state);
+      if (permission.state !== 'granted') {
+        geoRequest.current++;
+        setLatitude(null); setLongitude(null); setAccuracy(null); setLocationTimestamp(null); setIsLocating(false);
+      }
+    };
+    void navigator.permissions.query({ name: 'geolocation' }).then(value => {
+      if (disposed) return;
+      permission = value;
+      permission.addEventListener('change', changed);
+      // The initial prompt must not cancel the GPS request already in flight.
+      setPermissionState(permission.state);
+    }).catch(() => {});
+    return () => { disposed = true; permission?.removeEventListener('change', changed); };
+  }, [isPontoModalOpen]);
+
+
   if (!isPontoModalOpen) return null;
 
   // Cliente restaurante selecionado
   const selectedClient = clients.find((c) => c.id === clientId);
+  const selectedSchedule = events.find(event => event.id === eventId && event.client_id === clientId && event.assigned_employee_ids?.includes(employeeId));
 
   // Calcular distância até o restaurante
   let distanceMeters: number | null = null;
@@ -302,9 +336,9 @@ export function PontoModal() {
 
   if (latitude !== null && longitude !== null && selectedClient) {
     const clientCoords =
-      (selectedClient.latitude && selectedClient.longitude
-        ? { lat: selectedClient.latitude, lng: selectedClient.longitude }
-        : DEFAULT_CLIENT_COORDINATES[selectedClient.id]) || null;
+      (Number.isFinite(selectedClient.latitude) && Number.isFinite(selectedClient.longitude)
+        ? { lat: selectedClient.latitude!, lng: selectedClient.longitude! }
+        : IS_DEMO ? DEFAULT_CLIENT_COORDINATES[selectedClient.id] : null) || null;
 
     if (clientCoords) {
       distanceMeters = calculateDistanceMeters(
@@ -332,8 +366,9 @@ export function PontoModal() {
 
     const finalPhoto = capturedPhoto;
 
-    if (latitude === null || longitude === null || !accuracy || permissionState !== 'granted') {
-      alert('Permita o GPS e aguarde uma localização real antes de registrar o ponto.');
+    const gpsBlock = pontoLocationBlock({ latitude, longitude, accuracy, timestamp: locationTimestamp }, permissionState, isLocating);
+    if (gpsBlock || latitude === null || longitude === null) {
+      alert(gpsBlock || 'Atualize o GPS.');
       return;
     }
     const finalLat = latitude;
@@ -360,6 +395,7 @@ export function PontoModal() {
       distancia_metros: finalDist,
       status_localizacao: finalStatus,
       endereco: realAddress || undefined,
+      rua: realStreet,
       observacao: observacao.trim() || undefined,
       atestado_arquivo: atestadoArquivo || undefined,
       atestado_nome: atestadoNome || undefined,
@@ -575,6 +611,7 @@ export function PontoModal() {
                 </select>
                 <Building className="w-4 h-4 text-zinc-400 absolute right-3 top-2.5 pointer-events-none" />
               </div>
+              {selectedSchedule && <p className="mt-2 text-xs text-[var(--ui-accent)]">Na sua agenda: {selectedClient?.nome} · {selectedSchedule.hora_inicio.slice(0, 5)} às {selectedSchedule.hora_fim.slice(0, 5)}</p>}
             </div>
 
             {/* 3. CAPTURA DE FOTO / SELFIE */}
@@ -714,13 +751,13 @@ export function PontoModal() {
                       <span>Endereço Atual Detectado</span>
                       {accuracy && (
                         <span className="text-emerald-400 font-normal">
-                          Precisão: ±{accuracy}m
+                          Precisão: ±{Math.ceil(accuracy)}m
                         </span>
                       )}
                     </div>
                     <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
                       <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span>{realAddress || 'Buscando nome da rua e bairro via satélite...'}</span>
+                      <span>{realAddress || addressStatus || 'Endereço não identificado.'}</span>
                     </div>
                   </div>
 

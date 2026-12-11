@@ -1,7 +1,7 @@
 'use client';
 import { receiptSource as getReceiptSource, receiptIsImage } from '@/lib/reimbursement-receipt';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
 import { StatusDespesa, DespesaGravacao } from '@/types/database';
 import { todayInSaoPaulo } from '@/lib/date-utils';
@@ -25,16 +25,12 @@ export function ReembolsosView() {
   );
 
   // ==========================================
-  // OS 3 CAMPOS EXCLUSIVOS DO FORMULÁRIO DE REEMBOLSO
+  // FORMULÁRIO DE REEMBOLSO
   // 1. Valor do Reembolso
   // 2. Razão
-  // 3. Espaço de Upload para Comprovantes
   // ==========================================
   const [valorInput, setValorInput] = useState('');
   const [razaoInput, setRazaoInput] = useState('');
-  const [comprovanteDataUrl, setComprovanteDataUrl] = useState<string>('');
-  const [comprovanteNome, setComprovanteNome] = useState<string>('');
-  const [isDragging, setIsDragging] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Filtros exclusivos para Gestores
@@ -44,33 +40,6 @@ export function ReembolsosView() {
 
   // Modal de visualização de comprovante
   const [previewReceipt, setPreviewReceipt] = useState<DespesaGravacao | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const handleFileSelect = (file: File | undefined) => {
-    if (!file) return;
-    if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)) {setFormError('Use JPG, PNG, WebP ou PDF.');return;}
-    if (file.size > 1024 * 1024) {
-      setFormError('O arquivo do comprovante deve ter no máximo 1MB.');
-      return;
-    }
-    setFormError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setComprovanteDataUrl(reader.result);
-        setComprovanteNome(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    handleFileSelect(file);
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,7 +66,6 @@ export function ReembolsosView() {
       descricao: razaoInput.trim(),
       valor: numericVal,
       data: todayInSaoPaulo(),
-      ...(comprovanteDataUrl ? { comprovante_arquivo: comprovanteDataUrl, comprovante_nome: comprovanteNome || 'comprovante.jpg' } : {}),
       status: 'pendente',
     });
 
@@ -107,12 +75,9 @@ export function ReembolsosView() {
 
     if (!submitted) return;
 
-    // Limpa os 3 campos após enviar
+    // Limpa os campos após enviar
     setValorInput('');
     setRazaoInput('');
-    setComprovanteDataUrl('');
-    setComprovanteNome('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   // ==========================================
@@ -234,7 +199,7 @@ export function ReembolsosView() {
           <div className="border-b border-[var(--ui-border)] pb-3">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--ui-accent)] flex items-center gap-1">
               <Sparkles className="w-3 h-3" />
-              Lançamento Rápido em 3 Passos
+              Solicitar Reembolso
             </span>
             <h3 className="text-base sm:text-lg font-black text-foreground mt-0.5">
               Solicitar Novo Reembolso
@@ -290,77 +255,6 @@ export function ReembolsosView() {
               className="w-full px-4 py-3 rounded-2xl bg-[var(--ui-raised)] border border-[var(--ui-border)] text-xs sm:text-sm text-foreground focus:outline-none focus:border-[var(--ui-accent)]"
               required
             />
-          </div>
-
-          {/* CAMPO 3: ESPAÇO DE UPLOAD PARA COMPROVANTES */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-extrabold text-foreground">
-              3. Comprovante (Foto ou PDF) — opcional
-            </label>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              onChange={(e) => handleFileSelect(e.target.files?.[0])}
-              className="hidden"
-            />
-
-            {!comprovanteDataUrl ? (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-                className={`p-6 rounded-2xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-2 ${
-                  isDragging
-                    ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)]/10'
-                    : 'border-[var(--ui-border)] bg-[var(--ui-raised)]/60 hover:bg-[var(--ui-raised)] hover:border-[var(--ui-accent)]/50'
-                }`}
-              >
-
-                <div>
-                  <span className="text-xs font-bold text-foreground block">
-                    Clique para enviar ou arraste o comprovante aqui
-                  </span>
-                  <span className="text-[11px] text-zinc-400 block mt-0.5">
-                    Aceita foto do recibo, print do Uber/PIX ou nota fiscal (PNG, JPG ou PDF)
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span className="text-xs font-bold text-emerald-300 truncate">
-                      {comprovanteNome || 'Comprovante anexado'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setComprovanteDataUrl('');
-                      setComprovanteNome('');
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    className="p-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs cursor-pointer"
-                    title="Remover comprovante"
-                   data-text-action="true"><span className="text-action-label">{"Remover"}</span></button>
-                </div>
-
-                {comprovanteDataUrl.startsWith('data:image/') && (
-                  <img loading="lazy" decoding="async"
-                    src={comprovanteDataUrl}
-                    alt="Pré-visualização do comprovante"
-                    className="w-full h-40 object-cover rounded-xl border border-[var(--ui-border)]"
-                  />
-                )}
-              </div>
-            )}
           </div>
 
           <button
@@ -427,7 +321,7 @@ export function ReembolsosView() {
                 Nenhum reembolso registrado até o momento
               </div>
               <p className="text-xs text-zinc-400 max-w-md mx-auto">
-                Utilize o formulário ao lado com os 3 campos (Valor, Razão e Upload do Comprovante) para registrar uma despesa de gravação.
+                Informe o valor e a razão da despesa para solicitar um reembolso.
               </p>
             </div>
           ) : (

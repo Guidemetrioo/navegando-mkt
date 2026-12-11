@@ -9,6 +9,7 @@ export interface ToastItem {
   id: string;
   message: string;
   type: ToastType;
+  action?: { label: string; run: () => boolean };
 }
 
 interface ToastContainerProps {
@@ -55,6 +56,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
                 {toast.message}
               </p>
             </div>
+            {toast.action && <button type="button" onClick={() => { if (toast.action?.run()) onDismiss(toast.id); }} className="min-h-11 px-2 text-xs font-bold text-[var(--ui-accent)] underline shrink-0">{toast.action.label}</button>}
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}

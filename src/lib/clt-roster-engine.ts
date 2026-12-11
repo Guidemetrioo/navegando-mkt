@@ -429,6 +429,16 @@ export function calculateDailyEmployeeBreakdown(params: {
 /**
  * Calcula o resumo semanal do Banco de Horas (meta de 42h semanais) para um colaborador em um mês
  */
+/** Monthly display totals exclude neighboring days included in full weekly summaries. */
+export function summarizeTimeBankMonth(weeks: WeeklyBankSummary[], year: number, month: number) {
+  const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+  const days = new Map(weeks.flatMap(week => week.dailyBreakdowns)
+    .filter(day => day.dateIso.startsWith(prefix)).map(day => [day.dateIso, day]));
+  const workedMinutes = [...days.values()].reduce((total, day) => total + day.totalWorkedMinutes, 0);
+  const adjustmentMinutes = [...days.values()].reduce((total, day) => total + day.manualAdjustmentMinutes, 0);
+  return { workedMinutes, adjustmentMinutes, effectiveMinutes: workedMinutes + adjustmentMinutes };
+}
+
 export function calculateEmployeeMonthlyTimeBank(params: {
   employee: Employee;
   year: number;

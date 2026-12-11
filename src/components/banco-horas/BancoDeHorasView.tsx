@@ -8,6 +8,7 @@ import {
   CLT_2026_RULES,
   BancoHorasAdjustmentType,
   calculateEmployeeMonthlyTimeBank,
+  summarizeTimeBankMonth,
   formatDurationHoursMinutes,
 } from '@/lib/clt-roster-engine';
 import { Plus, Download, SlidersHorizontal, ArrowUpRight, ArrowDownRight } from 'lucide-react';
@@ -83,12 +84,13 @@ export function BancoDeHorasView() {
           employee: emp,
           isExternal,
           bank,
+          monthly: summarizeTimeBankMonth(bank.weeks, year, month),
         };
       });
   }, [visibleEmployees, regimeFilter, year, month, events, pontos, clients, bancoHorasLancamentos]);
 
   const activeSelectedEmpData =
-    employeesBankData.find((d) => d.employee.id === selectedEmpId) || employeesBankData[0] || null;
+    employeesBankData.find((d) => d.employee.id === (selectedEmpId || loggedEmployeeId)) || employeesBankData[0] || null;
 
   const changeMonth = (delta: number) => {
     const next = new Date(year, month + delta, 1, 12, 0, 0);
@@ -155,6 +157,7 @@ export function BancoDeHorasView() {
       'Horas em Gravacao',
       'Horas Locomocao entre Restaurantes',
       'Total Trabalhado Semana',
+      'Total Trabalhado no Mes',
       'Ajustes Manuais',
       'Saldo Semanal vs 42h',
     ];
@@ -170,6 +173,7 @@ export function BancoDeHorasView() {
           formatDurationHoursMinutes(w.recordingMinutes),
           formatDurationHoursMinutes(w.locomotionMinutes),
           formatDurationHoursMinutes(w.workedMinutes),
+          formatDurationHoursMinutes(item.monthly.workedMinutes),
           formatDurationHoursMinutes(w.manualAdjustmentsMinutes, true),
           formatDurationHoursMinutes(w.balanceMinutes, true),
         ]);
@@ -241,6 +245,20 @@ export function BancoDeHorasView() {
         </div>
       </div>
 
+      {activeSelectedEmpData && <section aria-label="Total mensal trabalhado" className="rounded-2xl border border-[var(--ui-accent)]/40 bg-[var(--ui-surface)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-bold">Total trabalhado no mês</h3>
+            <p className="mt-1 text-xs text-[var(--ui-muted)]">{activeSelectedEmpData.employee.nome} · {monthName} {year}</p>
+          </div>
+          <strong className="text-3xl font-bold font-mono text-[var(--ui-accent)]">{formatDurationHoursMinutes(activeSelectedEmpData.monthly.workedMinutes)}</strong>
+        </div>
+        {activeSelectedEmpData.monthly.adjustmentMinutes !== 0 && <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-[var(--ui-border)] pt-3 text-xs">
+          <span>Ajustes de saldo: <strong>{formatDurationHoursMinutes(activeSelectedEmpData.monthly.adjustmentMinutes, true)}</strong></span>
+          <span>Total com ajustes: <strong>{formatDurationHoursMinutes(activeSelectedEmpData.monthly.effectiveMinutes)}</strong></span>
+        </div>}
+      </section>}
+
       {/* =================================================================
           3. FILTRO E GRADE RESUMO DE TODOS OS FUNCIONÁRIOS (SEMANA A SEMANA)
           ================================================================= */}
@@ -282,6 +300,7 @@ export function BancoDeHorasView() {
             <thead>
               <tr className="border-b border-[var(--ui-border)] bg-[var(--ui-raised)] text-[11px] font-bold text-zinc-400 uppercase">
                 <th className="py-3 px-4">Funcionário / Regime</th>
+                <th className="py-3 px-3 text-center text-[var(--ui-accent)]">Total trabalhado no mês</th>
                 {employeesBankData[0]?.bank.weeks.map((w) => (
                   <th key={w.weekIndex} className="py-3 px-3 text-center">
                     <div>Semana {w.weekIndex}</div>
@@ -292,11 +311,10 @@ export function BancoDeHorasView() {
                   </th>
                 ))}
                 <th className="py-3 px-3 text-center">Ajustes Manuais</th>
-                <th className="py-3 px-4 text-right">Ação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--ui-border)] text-xs">
-              {employeesBankData.map(({ employee: emp, isExternal, bank }) => {
+              {employeesBankData.map(({ employee: emp, isExternal, bank, monthly }) => {
                 const isSelected = activeSelectedEmpData?.employee.id === emp.id;
                 return (
                   <tr
@@ -323,6 +341,7 @@ export function BancoDeHorasView() {
                       </div>
                     </td>
 
+                    <td className="py-3 px-3 text-center font-mono font-extrabold text-[var(--ui-accent)] whitespace-nowrap">{formatDurationHoursMinutes(monthly.workedMinutes)}</td>
                     {bank.weeks.map((w) => {
                       const passed42 = w.effectiveTotalMinutes > CLT_2026_RULES.LIMITE_SEMANAL_MINUTOS;
                       const missingFor42 = w.effectiveTotalMinutes < CLT_2026_RULES.LIMITE_SEMANAL_MINUTOS;
@@ -393,20 +412,7 @@ export function BancoDeHorasView() {
                       )}
                     </td>
 
-                    <td className="py-3 px-4 text-right">
-                      {canManage && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openCompensationFor(emp.id);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-[var(--ui-raised)] hover:bg-[var(--ui-accent)] text-zinc-200 hover:text-foreground border border-[var(--ui-border)] text-[11px] font-bold transition-colors cursor-pointer"
-                        >
-                          + Compensar
-                        </button>
-                      )}
-                    </td>
+
                   </tr>
                 );
               })}

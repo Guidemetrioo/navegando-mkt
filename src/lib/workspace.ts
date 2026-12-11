@@ -88,9 +88,9 @@ export function scopeSnapshotForMember(snapshot: CloudSnapshot): CloudSnapshot {
 const modules: Record<TeamRole, readonly string[]> = {
   dono: ['home','dashboard','mes','semana','escala','minha-agenda','ponto','banco-horas','relatorios','briefing','reembolsos','feedback','arquivos','clientes','metricas-reels','mural-ugc','backups','financeiro','whatsapp'],
   gerente: ['home','dashboard','mes','semana','escala','minha-agenda','ponto','banco-horas','relatorios','briefing','reembolsos','feedback','arquivos','clientes','metricas-reels','mural-ugc','backups','financeiro','whatsapp'],
-  filmmaker: ['home','mes','semana','escala','minha-agenda','ponto','banco-horas','relatorios','briefing','reembolsos','feedback','arquivos','metricas-reels'],
-  modelo: ['home','mes','semana','minha-agenda','ponto','banco-horas','briefing','reembolsos','feedback'],
-  criadora: ['home','mes','semana','minha-agenda','ponto','banco-horas','briefing','reembolsos','feedback'],
+  filmmaker: ['home','mes','semana','escala','minha-agenda','ponto','relatorios','briefing','reembolsos','feedback','arquivos','metricas-reels'],
+  modelo: ['home','mes','semana','minha-agenda','ponto','briefing','reembolsos','feedback'],
+  criadora: ['home','mes','semana','minha-agenda','ponto','briefing','reembolsos','feedback'],
   interno: ['home','mes','semana','minha-agenda','ponto','banco-horas','briefing','reembolsos','feedback','arquivos'],
 };
 export function mayAccess(role: TeamRole | undefined, view: string, employeeId?: string | null): boolean {

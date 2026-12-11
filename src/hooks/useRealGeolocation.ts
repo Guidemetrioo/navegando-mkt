@@ -1,5 +1,6 @@
 'use client';
 
+import { LOCATION_OPTIONS } from '@/lib/ponto-location';
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 export type GeoPermissionState = 'prompt' | 'granted' | 'denied' | 'unsupported';
@@ -21,7 +22,8 @@ export function useRealGeolocation() {
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [location, setLocation] = useState<RealLocationData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const isFetchingAddress = useRef(false);
+  const requestId = useRef(0);
+  useEffect(() => () => { requestId.current++; }, []);
 
   // Verificar status de permissão inicial
   useEffect(() => {
@@ -37,6 +39,7 @@ export function useRealGeolocation() {
           setPermissionState(permission.state as GeoPermissionState);
           permission.onchange = () => {
             setPermissionState(permission.state as GeoPermissionState);
+            if (permission.state !== 'granted') { requestId.current++; setLocation(null); setIsLocating(false); }
           };
         })
         .catch(() => {
@@ -47,20 +50,18 @@ export function useRealGeolocation() {
   }, []);
 
   // Buscar endereço reverso via endpoint local
-  const fetchAddress = async (lat: number, lng: number) => {
-    if (isFetchingAddress.current) return;
-    isFetchingAddress.current = true;
+  const fetchAddress = async (lat: number, lng: number, request: number) => {
 
     try {
-      const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`);
+      const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`, { signal: AbortSignal.timeout(10000) });
       const data = await res.json();
-      if (data.success && data.address) {
+      if (request === requestId.current && data.success && data.address) {
         setLocation((prev) =>
-          prev
+          prev && prev.latitude === lat && prev.longitude === lng
             ? {
                 ...prev,
                 address: data.address,
-                road: data.details?.road,
+                road: data.street,
                 suburb: data.details?.suburb,
                 city: data.details?.city,
                 state: data.details?.state,
@@ -70,29 +71,30 @@ export function useRealGeolocation() {
       }
     } catch (e) {
       console.warn('Falha ao obter endereço reverso:', e);
-    } finally {
-      isFetchingAddress.current = false;
     }
   };
 
   // Solicitar permissão e obter coordenadas reais do dispositivo
   const requestLocation = useCallback(() => {
+    const request = ++requestId.current;
     if (typeof window === 'undefined' || !navigator.geolocation) {
       setError('Geolocalização não é suportada neste navegador ou dispositivo.');
       queueMicrotask(()=>setPermissionState('unsupported'));
       return;
     }
 
+    setLocation(null);
     setIsLocating(true);
     setError(null);
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (request !== requestId.current) return;
         const { latitude, longitude, accuracy } = position.coords;
         const newLoc: RealLocationData = {
           latitude,
           longitude,
-          accuracy: Math.round(accuracy),
+          accuracy,
           timestamp: position.timestamp,
         };
         setLocation(newLoc);
@@ -100,10 +102,12 @@ export function useRealGeolocation() {
         setIsLocating(false);
 
         // Buscar nome da rua e bairro
-        fetchAddress(latitude, longitude);
+        fetchAddress(latitude, longitude, request);
       },
       (err) => {
+        if (request !== requestId.current) return;
         setIsLocating(false);
+        setLocation(null);
         if (err.code === err.PERMISSION_DENIED) {
           setPermissionState('denied');
           setError(
@@ -117,11 +121,7 @@ export function useRealGeolocation() {
           setError('Não foi possível obter sua localização exata.');
         }
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 0,
-      }
+      LOCATION_OPTIONS
     );
   }, []);
 

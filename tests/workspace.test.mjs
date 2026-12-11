@@ -166,3 +166,8 @@ test('attendance adjustment controls remain available only to Alexandre and Lari
  for(const id of ['usr-alexandre','usr-larissa'])assert.equal(isAttendanceEditor(id),true);
  for(const id of [undefined,null,'','usr-bruna-financeiro','usr-felipe','usr-guilherme','usr-mi','usr-vitinho'])assert.equal(isAttendanceEditor(id),false);
 });
+
+test('models and filmmakers cannot open time bank, while internal staff and management keep access',()=>{
+ for(const role of ['modelo','criadora','filmmaker']) {assert.equal(mayAccess(role,'banco-horas'),false);assert.equal(mayAccess(role,'ponto'),true);}
+ for(const role of ['interno','gerente','dono'])assert.equal(mayAccess(role,'banco-horas'),true);
+});

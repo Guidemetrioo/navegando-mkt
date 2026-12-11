@@ -42,11 +42,9 @@ export function EventModal() {
     isFromReportsView ? 'relatorio' : 'agenda'
   );
 
-  // Estados do formulário de Reembolso (3 campos simples: Valor, Razão e Upload de Comprovante)
+  // Estados do formulário de reembolso: valor e razão
   const [despDescricao, setDespDescricao] = useState('');
   const [despValor, setDespValor] = useState('');
-  const [despComprovanteArquivo, setDespComprovanteArquivo] = useState('');
-  const [despComprovanteNome, setDespComprovanteNome] = useState('');
 
   // Estados do formulário de Agenda
   const [clientId, setClientId] = useState('');
@@ -328,29 +326,6 @@ export function EventModal() {
 
   const totalEventExpenses = currentEventExpenses.reduce((sum, d) => sum + d.valor, 0);
 
-  const handleDespFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
-      alert('Use JPG, PNG, WebP ou PDF.');
-      e.target.value = '';
-      return;
-    }
-    if (file.size > 1024 * 1024) {
-      alert('O arquivo do comprovante deve ter no máximo 1MB.');
-      e.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setDespComprovanteArquivo(reader.result);
-        setDespComprovanteNome(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
   const handleCreateDespesa = (e: React.FormEvent) => {
     e.preventDefault();
     const val = parseFloat(despValor.replace(/\./g, '').replace(',', '.'));
@@ -360,10 +335,6 @@ export function EventModal() {
     }
     if (!despDescricao.trim()) {
       alert('Informe a razão do reembolso (ex: Uber ida e volta, Estacionamento, Alimentação).');
-      return;
-    }
-    if (!despComprovanteArquivo) {
-      alert('Anexe o comprovante da despesa.');
       return;
     }
     const emp = employees.find((e) => e.id === loggedEmployeeId) || employees[0];
@@ -377,8 +348,6 @@ export function EventModal() {
         descricao: despDescricao.trim(),
         valor: val,
         data: date || new Date().toISOString().slice(0, 10),
-        comprovante_arquivo: despComprovanteArquivo,
-        comprovante_nome: despComprovanteNome || 'comprovante.jpg',
         status: 'pendente',
       });
     } catch {
@@ -387,8 +356,6 @@ export function EventModal() {
 
     setDespDescricao('');
     setDespValor('');
-    setDespComprovanteArquivo('');
-    setDespComprovanteNome('');
   };
 
   const currentClient = clients.find((c) => c.id === clientId) || editingEvent.client;
@@ -1075,11 +1042,11 @@ export function EventModal() {
               </div>
             </div>
 
-            {/* Formulário de 3 campos para solicitar reembolso */}
+            {/* Formulário para solicitar reembolso */}
             <form onSubmit={handleCreateDespesa} className="p-4 rounded-2xl bg-[var(--ui-raised)] border border-[var(--ui-border)] flex flex-col gap-3">
               <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <Receipt className="w-4 h-4 text-[var(--ui-accent)]" />
-                Solicitar Reembolso desta Gravação (3 Campos)
+                Solicitar Reembolso desta Gravação
               </span>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1112,24 +1079,6 @@ export function EventModal() {
                     required
                   />
                 </div>
-              </div>
-
-              {/* Campo 3: Upload do Comprovante */}
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-300 mb-1">
-                  3. Upload do Comprovante (Foto ou PDF) *
-                </label>
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  onChange={handleDespFileChange}
-                  className="w-full bg-[var(--ui-surface)] border border-dashed border-[var(--ui-border)] rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[var(--ui-accent)] file:text-foreground cursor-pointer"
-                />
-                {despComprovanteNome && (
-                  <span className="text-[10px] text-emerald-400 font-semibold mt-1 block">
-                     Comprovante anexado: {despComprovanteNome}
-                  </span>
-                )}
               </div>
 
               <button

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { IS_DEMO } from '@/lib/app-mode';
 import { useRealGeolocation } from '@/hooks/useRealGeolocation';
 import { useAgenda } from '@/context/AgendaContext';
 import { calculateDistanceMeters, formatDistance, MAX_GEOFENCE_RADIUS_METERS, DEFAULT_CLIENT_COORDINATES } from '@/lib/geo-utils';
@@ -13,9 +14,9 @@ export function LiveLocationRadar() {
   // Calcular distâncias até todos os clientes restaurantes
   const restaurantsWithDistance = clients.map((client) => {
     const coords =
-      (client.latitude && client.longitude
-        ? { lat: client.latitude, lng: client.longitude }
-        : DEFAULT_CLIENT_COORDINATES[client.id]) || null;
+      (Number.isFinite(client.latitude) && Number.isFinite(client.longitude)
+        ? { lat: client.latitude!, lng: client.longitude! }
+        : IS_DEMO ? DEFAULT_CLIENT_COORDINATES[client.id] : null) || null;
 
     let distance: number | null = null;
     let isInside = false;
@@ -41,6 +42,7 @@ export function LiveLocationRadar() {
 
   return (
     <div className="w-full bg-[var(--ui-surface)] dark:bg-[var(--ui-surface)] bg-white rounded-3xl border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-200 overflow-hidden shadow-lg p-5 sm:p-6 flex flex-col gap-5">
+      {error && <p role="alert" className="text-sm text-amber-400">{error}</p>}
       {/* 1. Header do Radar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-100">
         <div className="flex items-center gap-3">

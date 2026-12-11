@@ -1,5 +1,6 @@
 'use client';
 
+import { restoreFinancialFields } from '@/lib/financial-undo';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Employee,
@@ -267,13 +268,13 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   // Sistema de Notificações Toast
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const toast = useCallback((message: string, type: ToastType = 'success') => {
+  const toast = useCallback((message: string, type: ToastType = 'success', action?: ToastItem['action']) => {
     if (!IS_DEMO && type === 'success' && /salv|registrad|atualizad|adicionad|removid/i.test(message)) { message += ' Aguarde a confirmação da base central.'; type = 'info'; }
     const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => [...prev, { id, message, type, action }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    }, action ? 15000 : 3800);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -1260,6 +1261,11 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     return [...fromEvents, ...extras];
   }, [events, clients, extraDespesas]);
 
+  const financialUndoState = useRef({ expenses: allDespesasGravacao, transactions: transacoes, canManageFinance, isViewerOnly, employeeId: loggedEmployeeId, status: cloud.status });
+  useEffect(() => {
+    financialUndoState.current = { expenses: allDespesasGravacao, transactions: transacoes, canManageFinance, isViewerOnly, employeeId: loggedEmployeeId, status: cloud.status };
+  }, [allDespesasGravacao, transacoes, canManageFinance, isViewerOnly, loggedEmployeeId, cloud.status]);
+
   // Transações Financeiras (Contas a pagar / receber)
   const addTransacao = useCallback(
     (tr: Omit<TransacaoFinanceira, 'id' | 'created_at'>): TransacaoFinanceira => {
@@ -1356,58 +1362,44 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   const updateDespesaStatus = useCallback(
     (id: string, status: StatusDespesa, obs?: string) => {
-      if (IS_DEMO) setEvents((prev) =>
-        prev.map((ev) => ({
-          ...ev,
-          despesas: (ev.despesas || []).map((d) =>
-            d.id === id
-              ? {
-                ...d,
-                status,
-                observacao_gestor: obs || d.observacao_gestor,
-              }
-              : d
-          ),
-        }))
-      );
-      setExtraDespesas((prev) =>
-        prev.map((d) =>
-          d.id === id
-            ? {
-              ...d,
-              status,
-              observacao_gestor: obs || d.observacao_gestor,
-            }
-            : d
-        )
-      );
-
-      // Atualiza a transação financeira vinculada
-      if (status === 'reembolsado' || status === 'aprovado') {
-        setTransacoes((prev) =>
-          prev.map((tr) =>
-            tr.despesa_gravacao_id === id
-              ? {
-                ...tr,
-                status: status === 'reembolsado' ? 'pago' : 'pendente',
-                data_pagamento:
-                  status === 'reembolsado' ? new Date().toISOString().slice(0, 10) : tr.data_pagamento,
-              }
-              : tr
-          )
-        );
-      }
-      toast(
-        `Despesa ${status === 'reembolsado'
-          ? 'marcada como reembolsada'
-          : status === 'aprovado'
-            ? 'aprovada'
-            : 'atualizada'
-        }.`,
-        'info'
-      );
+      const before = allDespesasGravacao.find(d => d.id === id);
+      if (!before) throw new Error('Reembolso não encontrado.');
+      const after = { ...before, status, observacao_gestor: obs || before.observacao_gestor };
+      const linkedBefore = transacoes.filter(tr => tr.despesa_gravacao_id === id);
+      const linkedAfter = linkedBefore.map(tr => status === 'reembolsado' || status === 'aprovado' ? {
+        ...tr,
+        status: status === 'reembolsado' ? 'pago' as const : 'pendente' as const,
+        data_pagamento: status === 'reembolsado' ? todayInSaoPaulo() : tr.data_pagamento,
+      } : tr);
+      if (IS_DEMO) setEvents(prev => prev.map(ev => ({ ...ev, despesas: (ev.despesas || []).map(d => d.id === id ? { ...d, status: after.status, observacao_gestor: after.observacao_gestor } : d) })));
+      setExtraDespesas(prev => prev.map(d => d.id === id ? { ...d, status: after.status, observacao_gestor: after.observacao_gestor } : d));
+      setTransacoes(prev => prev.map(tr => linkedAfter.find(next => next.id === tr.id) || tr));
+      let used = false;
+      toast('Status do reembolso atualizado.', 'info', { label: 'Desfazer', run: () => {
+        const latest = financialUndoState.current;
+        if (used || latest.employeeId !== loggedEmployeeId || !latest.canManageFinance || latest.isViewerOnly) return false;
+        if (!IS_DEMO && latest.status !== 'saved') {
+          toast('Aguarde a confirmação da base central para desfazer.', 'warning');
+          return false;
+        }
+        try {
+          const restored = restoreFinancialFields(latest.expenses.find(d => d.id === id), before, after, ['status', 'observacao_gestor']);
+          const linkedNow = latest.transactions.filter(tr => tr.despesa_gravacao_id === id);
+          if (linkedNow.length !== linkedBefore.length) throw new Error('Os lançamentos vinculados mudaram. Atualize os dados antes de corrigir.');
+          const restoredTransactions = linkedBefore.map((tr, index) => restoreFinancialFields(latest.transactions.find(row => row.id === tr.id), tr, linkedAfter[index], ['status', 'data_pagamento']));
+          used = true;
+          if (IS_DEMO) setEvents(prev => prev.map(ev => ({ ...ev, despesas: (ev.despesas || []).map(d => d.id === id ? { ...d, status: restored.status, observacao_gestor: restored.observacao_gestor } : d) })));
+          setExtraDespesas(prev => prev.map(d => d.id === id ? { ...d, status: restored.status, observacao_gestor: restored.observacao_gestor } : d));
+          setTransacoes(prev => prev.map(tr => restoredTransactions.find(row => row.id === tr.id) || tr));
+          toast('Status anterior restaurado. Aguarde a confirmação da base central.', 'info');
+          return Boolean(restored);
+        } catch (error) {
+          toast(error instanceof Error ? error.message : 'Não foi possível desfazer.', 'warning');
+          return false;
+        }
+      } });
     },
-    [toast]
+    [allDespesasGravacao, transacoes, loggedEmployeeId, toast]
   );
 
   // WhatsApp Config & Actions
@@ -1919,7 +1911,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         updateTransacaoStatus: guarded(canManageFinance, updateTransacaoStatus),
         deleteTransacao: guarded(canManageFinance, deleteTransacao),
         addDespesaGravacao: (d) => guarded(d.employee_id === loggedEmployeeId && d.status === 'pendente', addDespesaGravacao)(d),
-        updateDespesaStatus: guarded(canManageFinance, updateDespesaStatus),
+        updateDespesaStatus: (id, status, obs) => guarded(canManageFinance, updateDespesaStatus)(id, status, obs),
         updateSalario: guarded(canManageFinance, updateSalario),
         markSalarioPago: guarded(canManageFinance, markSalarioPago),
         // WhatsApp Bot & Automação de Confirmação
