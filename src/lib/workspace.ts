@@ -1,3 +1,4 @@
+import { isValidReceipt } from './reimbursement-receipt';
 import type { BancoHorasLancamento } from './clt-roster-engine';
 import type { Employee, Client, EventItem, PontoRegistro, MediaDeliverable, ReelMetric, ClientMention, TeamRole, DespesaGravacao, TransacaoFinanceira, FuncionarioSalario } from '../types/database';
 
@@ -205,7 +206,7 @@ export function validateChanges(value: unknown): asserts value is Change[] {
     if (row.kind === 'despesas') {
       const d = row.data;
       if (typeof d.valor !== 'number' || !Number.isFinite(d.valor) || d.valor <= 0 || !String(d.descricao || '').trim() || !['pendente','aprovado','reembolsado','recusado'].includes(String(d.status))) throw new Error('Reembolso inválido.');
-      if (d.comprovante_arquivo != null && d.comprovante_arquivo !== '' && (typeof d.comprovante_arquivo !== 'string' || !/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[a-zA-Z0-9+/=]+$/.test(d.comprovante_arquivo))) throw new Error('Anexe um comprovante válido (imagem ou PDF).');
+      if (!isValidReceipt(d.comprovante_arquivo, row.id, row.expected)) throw new Error('Anexe um comprovante válido (imagem ou PDF).');
     }
     if (row.kind === 'pontos') {
       const d = row.data;

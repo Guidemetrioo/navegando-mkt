@@ -1,9 +1,13 @@
 import { IS_DEMO } from '@/lib/app-mode';
-import { apiFailure, requireMember, ApiError, privateHeaders } from '@/lib/server/workspace-api';
+import { apiFailure, requireIdentity, ApiError, privateHeaders } from '@/lib/server/workspace-api';
 import { reverseStreet } from '@/lib/server/geocoding';
 export async function GET(request:Request) {
   try {
-    if(!IS_DEMO) await requireMember();
+    if (!IS_DEMO) {
+      const { supabase } = await requireIdentity();
+      const access = await supabase.rpc('agency_workspace_change_token');
+      if (access.error) throw new ApiError(access.error.code === '42501' ? 403 : 503, 'Não foi possível verificar o acesso à localização.');
+    }
     const params=new URL(request.url).searchParams;
     const rawLat=params.get('lat'),rawLng=params.get('lng')||params.get('lon');
     const lat=Number(rawLat),lng=Number(rawLng);

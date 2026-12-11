@@ -1,4 +1,5 @@
 'use client';
+import { receiptSource } from '@/lib/reimbursement-receipt';
 import { isFilmmaker } from '@/lib/team-functions';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -1155,7 +1156,7 @@ export function EventModal() {
               ) : (
                 <div className="flex flex-col gap-2">
                   {currentEventExpenses.map((d) => {
-                    const receiptSrc = d.comprovante_arquivo || d.comprovante_url;
+                    const receiptSrc = receiptSource(d);
                     return (
                       <div
                         key={d.id}

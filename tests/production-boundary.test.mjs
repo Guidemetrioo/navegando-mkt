@@ -7,15 +7,17 @@ let version=2, authError=null, user={id:'user-real'}, snapshotError=null, commit
 let calls=[],uploads=0;
 const defaultSnapshot={member:{user_id:'user-real',employee_id:'staff-real',role:'gerente'},records:[]};
 let snapshot=defaultSnapshot;
+let attachmentData=null;
 const client={auth:{getUser:async()=>({data:{user},error:authError})},rpc:async(name,args)=>{
   calls.push({name,args});
-  if(name==='agency_workspace_change_token') return {data:versionToken};
+  if(name==='agency_workspace_change_token') return {data:versionToken,error:tokenError};
   if(name==='agency_workspace_version') return {data:version};
-  if(name==='agency_snapshot') return {data:snapshot,error:snapshotError};
+  if(name==='agency_snapshot' || name==='agency_snapshot_compact') return {data:snapshot,error:snapshotError};
+  if(name==='agency_reimbursement_receipt') return {data:attachmentData};
   if(name==='agency_request_result') return {data:null};
   return {data:commitError?null:snapshot,error:commitError};
 },storage:{from:()=>({upload:async()=>{uploads++;return {};}})}};
-let versionToken=null;
+let versionToken=null,tokenError=null;
 const original=Module._load;
 Module._load=function(name,...rest){
   if(name==='@/lib/supabase/server') return {createClient:async()=>client};
@@ -25,7 +27,7 @@ Module._load=function(name,...rest){
   if(name==='next/headers') return {cookies:async()=>({delete:()=>{}})};
   return original.call(this,name,...rest);
 };
-const {requireMember}=require('../src/lib/server/workspace-api.ts');
+const {requireMember,requireActiveIdentity}=require('../src/lib/server/workspace-api.ts');
 const workspace=require('../src/app/api/workspace/route.ts');
 const legacy=require('../src/app/api/auth/team-session/route.ts');
 Module._load=original;
@@ -78,6 +80,56 @@ test('changed workspace returns complete data with a new ETag',async()=>{
   const response=await workspace.GET(new Request('https://agency.test/api/workspace',{headers:{'If-None-Match':'"old"'}}));
   assert.equal(response.status,200);
   assert.equal(response.headers.get('ETag'),'"'+versionToken+'"');
-  assert(calls.some(c=>c.name==='agency_snapshot'));
+  assert(calls.some(c=>c.name==='agency_snapshot_compact'));
+  assert(!calls.some(c=>c.name==='agency_snapshot'));
  } finally {versionToken=null;}
+});
+
+
+test('protected receipt references round-trip without removing the original attachment',async()=>{
+ reset();version=3;
+ const proof='data:image/png;base64,aGVsbG8=';
+ const receipt={id:'receipt-1',employee_id:'staff-real',valor:16,descricao:'Transporte',status:'pendente',comprovante_arquivo:proof};
+ snapshot={...defaultSnapshot,records:[{kind:'despesas',id:receipt.id,revision:1,data:receipt}]};
+ const change={kind:'despesas',id:receipt.id,expected:1,data:{...receipt,descricao:'Descrição corrigida',comprovante_arquivo:'private:reembolso-evidencias/receipt-1/image/png'}};
+ const response=await workspace.POST(request([change]));
+ assert.equal(response.status,200);
+ const sent=calls.find(c=>c.name==='agency_commit_checked').args.p_changes[0];
+ assert.equal(sent.data.comprovante_arquivo,proof);
+ const body=await response.json();assert.equal(body.records[0].data.comprovante_arquivo,'private:reembolso-evidencias/receipt-1/image/png');
+});
+
+test('receipt references cannot import another record or create a new reimbursement without a real file',async()=>{
+ for(const expected of [0,1]){
+  reset();version=3;
+  const response=await workspace.POST(request([{kind:'despesas',id:'receipt-1',expected,data:{id:'receipt-1',employee_id:'staff-real',valor:16,descricao:'Teste',status:'pendente',comprovante_arquivo:'private:reembolso-evidencias/other-receipt/image/png'}}]));
+  assert.equal(response.status,400);assert(!calls.some(c=>c.name==='agency_commit_checked'));
+ }
+});
+
+
+test('lightweight identity still rejects inactive membership and outages before protected operations',async()=>{
+ reset();
+ try{
+  tokenError={code:'42501'};await assert.rejects(requireActiveIdentity(),error=>error.status===403);
+  tokenError={code:'08006'};await assert.rejects(requireActiveIdentity(),error=>error.status===503);
+  tokenError=null;await requireActiveIdentity();
+  assert(!calls.some(call=>['agency_snapshot','agency_snapshot_compact'].includes(call.name)));
+ }finally{tokenError=null;}
+});
+
+
+test('compact baseline fetches only the referenced attachment before updating reimbursement metadata',async()=>{
+ reset();version=3;
+ const proof='data:image/png;base64,aGVsbG8=';
+ const receipt={id:'receipt-small',employee_id:'staff-real',valor:16,descricao:'Transporte',status:'pendente',comprovante_arquivo:'private:reembolso-evidencias/receipt-small/image/png'};
+ snapshot={...defaultSnapshot,records:[{kind:'despesas',id:receipt.id,revision:1,data:receipt}]};
+ attachmentData={...receipt,comprovante_arquivo:proof};
+ const response=await workspace.POST(request([{kind:'despesas',id:receipt.id,expected:1,data:{...receipt,descricao:'Atualizado'}}]));
+ assert.equal(response.status,200);
+ assert(calls.some(call=>call.name==='agency_snapshot_compact'));
+ assert(calls.some(call=>call.name==='agency_reimbursement_receipt'));
+ assert(!calls.some(call=>call.name==='agency_snapshot'));
+ assert.equal(calls.find(call=>call.name==='agency_commit_checked').args.p_changes[0].data.comprovante_arquivo,proof);
+ attachmentData=null;
 });

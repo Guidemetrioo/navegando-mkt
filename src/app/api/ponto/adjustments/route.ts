@@ -1,10 +1,10 @@
-import { ApiError, apiFailure, checkOrigin, privateHeaders, readJson, requireMember } from '@/lib/server/workspace-api';
+import { ApiError, apiFailure, checkOrigin, privateHeaders, readJson, requireActiveIdentity } from '@/lib/server/workspace-api';
 
 export async function GET(request: Request) {
   try {
-    const { supabase, snapshot } = await requireMember();
+    const { supabase } = await requireActiveIdentity();
     const permission = await supabase.rpc('agency_can_adjust_ponto');
-    if (permission.error?.code === 'PGRST202') return Response.json({ allowed: ['usr-alexandre','usr-larissa'].includes(snapshot.member.employee_id), ready: false }, { headers: privateHeaders });
+    if (permission.error?.code === 'PGRST202') return Response.json({ allowed: false, ready: false }, { headers: privateHeaders });
     if (permission.error) throw new ApiError(503, 'Não foi possível conferir a permissão de ajuste.');
     const params = new URL(request.url).searchParams;
     if (params.has('history')) {
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     checkOrigin(request);
-    const { supabase } = await requireMember();
+    const { supabase } = await requireActiveIdentity();
     const body = await readJson(request) as { pointId?: unknown; revision?: unknown; dataHora?: unknown; tipo?: unknown; motivo?: unknown; requestId?: unknown; clientId?: unknown };
     if (!body || typeof body !== 'object' || typeof body.pointId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.pointId) || !Number.isSafeInteger(body.revision) || Number(body.revision) < 1 ||
       typeof body.dataHora !== 'string' || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(body.dataHora) || !Number.isFinite(Date.parse(body.dataHora)) ||
@@ -50,7 +50,7 @@ export async function PATCH(request: Request) {
 export async function POST(request: Request) {
   try {
     checkOrigin(request);
-    const { supabase } = await requireMember();
+    const { supabase } = await requireActiveIdentity();
     const body = await readJson(request) as Record<string,unknown>;
     if (!body || typeof body.employeeId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.employeeId) ||
       (body.clientId != null && (typeof body.clientId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.clientId))) ||
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
  try {
-  checkOrigin(request); const {supabase}=await requireMember();
+  checkOrigin(request); const {supabase}=await requireActiveIdentity();
   const body=await readJson(request) as Record<string,unknown>;
   if(!body||typeof body.pointId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(body.pointId)||!Number.isSafeInteger(body.revision)||Number(body.revision)<1||typeof body.motivo!=='string'||body.motivo.trim().length<3||body.motivo.length>2000||typeof body.requestId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.requestId))throw new ApiError(400,'Informe o ponto e o motivo da exclusão.');
   const result=await supabase.rpc('agency_delete_ponto',{p_id:body.pointId,p_expected:body.revision,p_motivo:body.motivo.trim(),p_request:body.requestId});

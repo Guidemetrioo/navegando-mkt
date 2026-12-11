@@ -1,4 +1,5 @@
 'use client';
+import { receiptSource as getReceiptSource, receiptIsImage } from '@/lib/reimbursement-receipt';
 
 import React, { useState, useMemo, useRef } from 'react';
 import { useAgenda } from '@/context/AgendaContext';
@@ -352,7 +353,7 @@ export function ReembolsosView() {
                 </div>
 
                 {comprovanteDataUrl.startsWith('data:image/') && (
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={comprovanteDataUrl}
                     alt="Pré-visualização do comprovante"
                     className="w-full h-40 object-cover rounded-xl border border-[var(--ui-border)]"
@@ -432,8 +433,8 @@ export function ReembolsosView() {
           ) : (
             <div className="space-y-3">
               {visibleReembolsos.map((item) => {
-                const receiptSource = item.comprovante_arquivo || item.comprovante_url;
-                const isImageReceipt = receiptSource?.startsWith('data:image/');
+                const receiptSource = getReceiptSource(item);
+                const isImageReceipt = receiptIsImage(item);
 
                 return (
                   <div
@@ -449,15 +450,8 @@ export function ReembolsosView() {
                           className="w-14 h-14 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] overflow-hidden shrink-0 flex items-center justify-center hover:border-[var(--ui-accent)] transition-all cursor-pointer group relative"
                           title="Clique para abrir o comprovante"
                         >
-                          {isImageReceipt ? (
-                            <img
-                              src={receiptSource}
-                              alt="Comprovante"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <FileText className="w-6 h-6 text-[var(--ui-accent)]" />
-                          )}
+                          {/* Download the original only when explicitly opened. */}
+                          <span className="text-[10px] font-bold text-[var(--ui-accent)]">{isImageReceipt ? 'IMG' : 'PDF'}</span>
 
                         </button>
                       ) : (
@@ -598,11 +592,9 @@ export function ReembolsosView() {
             </div>
 
             <div className="rounded-2xl bg-[var(--ui-page)] border border-[var(--ui-border)] p-3 flex items-center justify-center max-h-[65vh] overflow-auto">
-              {(previewReceipt.comprovante_arquivo || previewReceipt.comprovante_url)?.startsWith(
-                'data:image/'
-              ) ? (
-                <img
-                  src={previewReceipt.comprovante_arquivo || previewReceipt.comprovante_url}
+              {receiptIsImage(previewReceipt) ? (
+                <img loading="lazy" decoding="async"
+                  src={getReceiptSource(previewReceipt)}
                   alt="Comprovante enviado"
                   className="max-h-[58vh] w-auto rounded-xl object-contain"
                 />
@@ -612,9 +604,9 @@ export function ReembolsosView() {
                   <p className="text-xs text-zinc-300">
                     Arquivo anexado: <strong>{previewReceipt.comprovante_nome || 'Comprovante'}</strong>
                   </p>
-                  {(previewReceipt.comprovante_arquivo || previewReceipt.comprovante_url) && (
+                  {(getReceiptSource(previewReceipt)) && (
                     <a
-                      href={previewReceipt.comprovante_arquivo || previewReceipt.comprovante_url}
+                      href={getReceiptSource(previewReceipt)}
                       download={previewReceipt.comprovante_nome || 'comprovante'}
                       target="_blank"
                       rel="noopener noreferrer"

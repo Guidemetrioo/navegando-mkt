@@ -1,3 +1,4 @@
+import { compactWorkspaceReceipts } from '@/lib/reimbursement-receipt';
 import { createClient } from '@/lib/supabase/server';
 import { unstable_rethrow } from 'next/navigation';
 import { HAS_CLOUD_CONFIG, IS_DEMO } from '@/lib/app-mode';
@@ -15,12 +16,25 @@ export async function requireIdentity() {
   return { supabase, user };
 }
 
-export async function requireMember() {
-  const { supabase, user } = await requireIdentity();
-  const version = await supabase.rpc('agency_workspace_version');
+/** The lightweight token RPC rejects missing/inactive membership in the database. */
+export async function requireActiveIdentity() {
+  const identity = await requireIdentity();
+  const access = await identity.supabase.rpc('agency_workspace_change_token');
+  if (access.error) throw new ApiError(access.error.code === '42501' ? 403 : 503, access.error.code === '42501' ? 'Sua conta precisa estar ativa e vinculada à equipe.' : 'Não foi possível verificar o vínculo com a equipe.');
+  return identity;
+}
+
+export async function requireMember(options: { identity?: Awaited<ReturnType<typeof requireIdentity>>; compact?: boolean } = {}) {
+  const { supabase, user } = options.identity || await requireIdentity();
+  const [version, initial] = await Promise.all([
+    supabase.rpc('agency_workspace_version'),
+    supabase.rpc(options.compact ? 'agency_snapshot_compact' : 'agency_snapshot'),
+  ]);
   if (version.error || ![2, 3].includes(version.data)) throw new ApiError(503, 'Não foi possível verificar a versão da base central.');
-  const result = await supabase.rpc('agency_snapshot');
+  // Compatible rollout: only a missing compact RPC may fall back to the legacy snapshot.
+  const result = options.compact && ['PGRST202', '42883'].includes(initial.error?.code || '') ? await supabase.rpc('agency_snapshot') : initial;
   if (result.error) {
+    console.error(JSON.stringify({ event: 'workspace_snapshot_failed', code: result.error.code, at: new Date().toISOString() }));
     if (result.error.code === '42501') throw new ApiError(403, 'Sua conta precisa ser vinculada a um membro ativo da agência pelo administrador.');
     throw new ApiError(503, 'Não foi possível consultar a base central.');
   }
@@ -100,5 +114,5 @@ export async function signEvidence(
     row.data.photo_storage_path = path;
     row.data.foto_url = signed.get(path) || '';
   }
-  return snapshot;
+  return compactWorkspaceReceipts(snapshot);
 }

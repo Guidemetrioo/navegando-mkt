@@ -1,3 +1,4 @@
+import { receiptReference } from '@/lib/reimbursement-receipt';
 import { reverseStreet } from '@/lib/server/geocoding';
 import { createHash } from 'node:crypto';
 import {
@@ -17,13 +18,14 @@ export async function GET(request?: Request) {
   try {
     // Capture the token BEFORE the snapshot: a concurrent commit can only cause
     // an extra refresh, never an old snapshot tagged with a newer version.
-    const { supabase: identityClient } = await requireIdentity();
+    const identity = await requireIdentity();
+    const identityClient = identity.supabase;
     const changed = await identityClient.rpc('agency_workspace_change_token');
     if (changed.error?.code === '42501') throw new ApiError(403, 'Sua conta precisa estar ativa e vinculada à equipe.');
     const token = typeof changed.data === 'string' && /^[a-f0-9]{32}$/.test(changed.data) ? '"' + changed.data + '"' : null;
     if (token && request?.headers.get('if-none-match') === token)
       return new Response(null, { status: 304, headers: { ...privateHeaders, ETag: token } });
-    const { supabase, snapshot } = await requireMember();
+    const { supabase, snapshot } = await requireMember({ identity, compact: true });
     const scoped = scopeSnapshotForMember(snapshot);
     return Response.json(await signEvidence(scoped, supabase), { headers: { ...privateHeaders, ...(token ? { ETag: token } : {}) } });
   } catch (error) {
@@ -34,7 +36,7 @@ export async function GET(request?: Request) {
 export async function POST(request: Request) {
   try {
     checkOrigin(request);
-    const { supabase, user, schemaVersion } = await requireMember();
+    const { supabase, user, snapshot: currentSnapshot, schemaVersion } = await requireMember({ compact: true });
     const body = (await readJson(request)) as { changes?: unknown; requestId?: unknown };
     if (
       typeof body?.requestId !== 'string' ||
@@ -75,6 +77,24 @@ export async function POST(request: Request) {
           headers: privateHeaders,
         });
       }
+    }
+
+    // Restore unchanged protected attachments only after checking the original retry hash.
+    // Never persist the UI reference or let it refer to another reimbursement.
+    for (const row of body.changes) {
+      if (row.kind !== 'despesas' || !row.data) continue;
+      const reference = receiptReference(row.data.comprovante_arquivo);
+      if (!reference) continue;
+      const original = currentSnapshot.records.find(record => record.kind === 'despesas' && record.id === row.id);
+      if (reference.id !== row.id || !original || original.revision !== row.expected) throw new ApiError(409, 'O comprovante mudou. Atualize os dados antes de tentar novamente.');
+      let proof = original.data.comprovante_arquivo;
+      if (typeof proof !== 'string' || !proof.startsWith('data:')) {
+        const attachment = await supabase.rpc('agency_reimbursement_receipt', { p_id: row.id });
+        if (attachment.error) throw new ApiError(503, 'Não foi possível conferir o comprovante. Nenhuma alteração foi salva.');
+        proof = attachment.data?.comprovante_arquivo;
+      }
+      if (typeof proof !== 'string' || !proof.startsWith('data:')) throw new ApiError(409, 'O comprovante mudou. Atualize os dados antes de tentar novamente.');
+      row.data.comprovante_arquivo = proof;
     }
 
     for (const row of body.changes) {

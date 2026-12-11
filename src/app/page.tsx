@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import React, { useState } from 'react';
 import { isFinanceMember } from '@/lib/workspace';
 import { canUserAccessView } from '@/lib/auth-users';
@@ -10,33 +11,33 @@ import { DesignSelector } from '@/components/design/DesignSelector';
 import { AgendaProvider, useAgenda } from '@/context/AgendaContext';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { NavegandoLogo } from '@/components/brand/NavegandoLogo';
-import { ExecutiveDashboardView } from '@/components/dashboard/ExecutiveDashboardView';
-import { ControlCenterDashboard as EmployeeWelcomeDashboard } from '@/components/dashboard/ControlCenterDashboard';
+const ExecutiveDashboardView = dynamic(() => import('@/components/dashboard/ExecutiveDashboardView').then(module => module.ExecutiveDashboardView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const EmployeeWelcomeDashboard = dynamic(() => import('@/components/dashboard/ControlCenterDashboard').then(module => module.ControlCenterDashboard), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
 import { LoginCheckInView } from '@/components/auth/LoginCheckInView';
-import { ProductionReportsView } from '@/components/reports/ProductionReportsView';
-import { BriefingView } from '@/components/briefing/BriefingView';
-import { ReembolsosView } from '@/components/reembolsos/ReembolsosView';
-import { FeedbackView } from '@/components/feedback/FeedbackView';
-import { ClientsView } from '@/components/clients/ClientsView';
-import { BackupSafetyView } from '@/components/backup/BackupSafetyView';
-import { ContentAnalyticsView } from '@/components/content/ContentAnalyticsView';
-import { MonthView } from '@/components/agenda/MonthView';
-import { WeekView } from '@/components/agenda/WeekView';
-import { RosterView } from '@/components/agenda/RosterView';
-import { MyAgendaView } from '@/components/agenda/MyAgendaView';
-import { PontoView } from '@/components/ponto/PontoView';
-import { BancoDeHorasView } from '@/components/banco-horas/BancoDeHorasView';
-import { FinancialControlView } from '@/components/financial/FinancialControlView';
-import { WhatsAppAutomationView } from '@/components/whatsapp/WhatsAppAutomationView';
+const ProductionReportsView = dynamic(() => import('@/components/reports/ProductionReportsView').then(module => module.ProductionReportsView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const BriefingView = dynamic(() => import('@/components/briefing/BriefingView').then(module => module.BriefingView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const ReembolsosView = dynamic(() => import('@/components/reembolsos/ReembolsosView').then(module => module.ReembolsosView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const FeedbackView = dynamic(() => import('@/components/feedback/FeedbackView').then(module => module.FeedbackView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const ClientsView = dynamic(() => import('@/components/clients/ClientsView').then(module => module.ClientsView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const BackupSafetyView = dynamic(() => import('@/components/backup/BackupSafetyView').then(module => module.BackupSafetyView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const ContentAnalyticsView = dynamic(() => import('@/components/content/ContentAnalyticsView').then(module => module.ContentAnalyticsView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const MonthView = dynamic(() => import('@/components/agenda/MonthView').then(module => module.MonthView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const WeekView = dynamic(() => import('@/components/agenda/WeekView').then(module => module.WeekView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const RosterView = dynamic(() => import('@/components/agenda/RosterView').then(module => module.RosterView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const MyAgendaView = dynamic(() => import('@/components/agenda/MyAgendaView').then(module => module.MyAgendaView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const PontoView = dynamic(() => import('@/components/ponto/PontoView').then(module => module.PontoView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const BancoDeHorasView = dynamic(() => import('@/components/banco-horas/BancoDeHorasView').then(module => module.BancoDeHorasView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const FinancialControlView = dynamic(() => import('@/components/financial/FinancialControlView').then(module => module.FinancialControlView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
+const WhatsAppAutomationView = dynamic(() => import('@/components/whatsapp/WhatsAppAutomationView').then(module => module.WhatsAppAutomationView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
 import { DateNavigator } from '@/components/agenda/DateNavigator';
 import { EmployeeFilter } from '@/components/agenda/EmployeeFilter';
 import { TypeLegend } from '@/components/agenda/TypeLegend';
-import { DayDetailModal } from '@/components/modals/DayDetailModal';
-import { EventModal } from '@/components/modals/EventModal';
-import { PontoModal } from '@/components/modals/PontoModal';
-import { DeliverableModal } from '@/components/modals/DeliverableModal';
-import { ClientModal } from '@/components/modals/ClientModal';
-import { CommandPaletteModal } from '@/components/modals/CommandPaletteModal';
+const DayDetailModal = dynamic(() => import('@/components/modals/DayDetailModal').then(module => module.DayDetailModal), {});
+const EventModal = dynamic(() => import('@/components/modals/EventModal').then(module => module.EventModal), {});
+const PontoModal = dynamic(() => import('@/components/modals/PontoModal').then(module => module.PontoModal), {});
+const DeliverableModal = dynamic(() => import('@/components/modals/DeliverableModal').then(module => module.DeliverableModal), {});
+const ClientModal = dynamic(() => import('@/components/modals/ClientModal').then(module => module.ClientModal), {});
+const CommandPaletteModal = dynamic(() => import('@/components/modals/CommandPaletteModal').then(module => module.CommandPaletteModal), {});
 import { ArrowLeft, CheckCircle2, Calendar, Columns, Table2, UserCheck, Camera, Plus, Building, FolderOpen, ChevronDown, Search, X } from 'lucide-react';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { EmployeeBadge } from '@/components/agenda/EmployeeBadge';
@@ -48,7 +49,6 @@ function AgendaMainContent() {
     goBackView,
     canGoBackView,
     isAuthenticated,
-    isDataSaved,
     syncStatus,
     syncMessage,
     retrySync,
@@ -61,6 +61,7 @@ function AgendaMainContent() {
     agendaSearch,
     setAgendaSearch,
     filteredEvents,
+    dayDetailDate, isEventModalOpen, isPontoModalOpen, isDeliverableModalOpen, isClientModalOpen,
   } = useAgenda();
   const [showAgendaFilters, setShowAgendaFilters] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -292,7 +293,7 @@ function AgendaMainContent() {
             {/* Indicador de Persistência Segura */}
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-400 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{isDataSaved ? 'Sistema Operacional Ativo' : 'Salvando alterações...'}</span>
+              <span>{syncStatus === 'saved' ? 'Sistema Operacional Ativo' : syncStatus === 'pending' ? 'Salvando alterações...' : syncStatus === 'loading' ? 'Conectando à base...' : 'Sincronização requer atenção'}</span>
             </div>
             <button type="button" onClick={goHome} className="lg:hidden flex min-h-11 min-w-11 items-center justify-center" aria-label="Ir ao início"><NavegandoLogo variant="symbol" size="sm" /></button>
           </div>
@@ -424,15 +425,15 @@ function AgendaMainContent() {
       <MobileBottomNav onOpenMenu={openMobileMenu} menuOpen={isMobileNavOpen} />
 
       {/* Modais Globais do Sistema */}
-      <DayDetailModal />
-      <EventModal />
-      <PontoModal />
-      <DeliverableModal />
-      <ClientModal />
-      <CommandPaletteModal
+      {dayDetailDate && <DayDetailModal />}
+      {isEventModalOpen && <EventModal />}
+      {isPontoModalOpen && <PontoModal />}
+      {isDeliverableModalOpen && <DeliverableModal />}
+      {isClientModalOpen && <ClientModal />}
+      {isCommandPaletteOpen && <CommandPaletteModal
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
-      />
+      />}
     </div>
   );
 }
