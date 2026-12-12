@@ -159,6 +159,38 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     await assert.rejects(commit([change('pontos','optional-no-gps',{...evidence,tipo:'saida',latitude:undefined})]),/Evidências/);
     await commit([change('pontos','optional-out',{...evidence,tipo:'saida'})]);
   });
+  await t.test('Gimenez and Gustavo can complete all punches with GPS at restaurants missing usable coordinates',async()=>{
+    await as('owner');
+    for(const [id,extra] of [['no-coords',{}],['invalid-coords',{latitude:'unknown',longitude:200}],['outside-coords',{latitude:91,longitude:0}]])
+      await commit([change('clients',id,{nome:id,...extra})]);
+    for(const [index,employee] of ['usr-gimenez','usr-gustavo-correia'].entries()) {
+      const uid=`00000000-0000-4000-8000-00000000002${index}`;
+      await db.exec('reset role');
+      await db.query('insert into auth.users(id) values($1)',[uid]);
+      await db.query(`insert into public.agency_members(employee_id,user_id,role,active,employee) values($1,$2,'filmmaker',true,$3::jsonb) on conflict(employee_id) do update set user_id=excluded.user_id,active=true`,[employee,uid,JSON.stringify({id:employee,nome:employee,regime:'externo'})]);
+      await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['ponto-evidencias',`${uid}/proof.jpg`]);
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await db.exec('set role authenticated');
+      const evidence={employee_id:employee,client_id:'no-coords',foto_url:`private:ponto-evidencias/${uid}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,distancia_metros:0,status_localizacao:'no_local'};
+      await assert.rejects(commit([change('pontos',`${employee}-no-gps`,{...evidence,tipo:'entrada',latitude:undefined})]),/Evidências/);
+      await assert.rejects(commit([change('pontos',`${employee}-no-photo`,{...evidence,tipo:'entrada',foto_url:''})]));
+      await assert.rejects(commit([change('pontos',`${employee}-unknown`,{...evidence,tipo:'entrada',client_id:'missing-client'})]),/não encontrado/);
+      for(const tipo of ['entrada','almoco','retorno_almoco','saida']) {
+        const result=await commit([change('pontos',`${employee}-${tipo}`,{...evidence,tipo})]);
+        const point=result.records.find(r=>r.id===`${employee}-${tipo}`).data;
+        assert.equal(point.status_localizacao,'manual');assert.equal(point.distancia_metros,undefined);
+        assert.equal(point.latitude,evidence.latitude);assert.equal(point.client_id,'no-coords');
+      }
+      await assert.rejects(commit([change('pontos',`${employee}-duplicate`,{...evidence,tipo:'saida'})]),/registrado hoje/);
+      const far=await commit([change('pontos',`${employee}-valid-coordinates`,{...evidence,client_id:'c-real',tipo:'entrada',latitude:-23.65})]);
+      const measured=far.records.find(r=>r.id===`${employee}-valid-coordinates`).data;
+      assert.equal(measured.status_localizacao,'fora_do_raio');assert(measured.distancia_metros>10000);
+
+      for(const client_id of ['invalid-coords','outside-coords']) {
+        const result=await commit([change('pontos',`${employee}-${client_id}`,{...evidence,client_id,tipo:'entrada'})]);
+        assert.equal(result.records.find(r=>r.id===`${employee}-${client_id}`).data.status_localizacao,'manual');
+      }
+    }
+  });
   await t.test('attendance evidence cannot be edited or deleted',async()=>{await as('owner');await assert.rejects(commit([change('pontos','p-real',null,1)]),/pessoal/);});
   await t.test('other employees cannot read a coworker attendance',async()=>{await as('model');assert(!(await snapshot()).records.some(r=>r.id==='p-real'));});
   await t.test('managers can audit the team attendance',async()=>{await as('manager');assert((await snapshot()).records.some(r=>r.id==='p-real'));});
