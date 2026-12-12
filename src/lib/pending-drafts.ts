@@ -7,7 +7,17 @@ export function readPendingDrafts(storage: DraftStorage, userId: string, except?
   for (let i=0; i<storage.length; i++) {
     const key=storage.key(i);
     if (key && key!==except && (key===prefix || key.startsWith(`${prefix}:`))) {
-      const raw=storage.getItem(key); if(raw) drafts.push({key,raw});
+      const raw=storage.getItem(key);
+      if (raw) {
+        // Older clients wrote empty v2 drafts even on a clean sign-out. Keep the
+        // original bytes, but do not block attendance for an empty known format.
+        let empty = false;
+        try {
+          const value = JSON.parse(raw);
+          empty = value?.version === 2 && value.userId === userId && Array.isArray(value.changes) && value.changes.length === 0 && value.request === null;
+        } catch { /* Unknown or damaged drafts still require recovery. */ }
+        if (!empty) drafts.push({key,raw});
+      }
     }
   }
   return drafts;
@@ -21,5 +31,7 @@ export function archivePendingDrafts(storage: DraftStorage, drafts: {key:string;
 }
 
 export function makePendingDraft(base:CloudSnapshot, latest:Workspace, batch:{requestId:string;changes:Change[]}|null) {
-  return {version:2,userId:base.member.user_id,changes:diffWorkspace(base,latest),request:batch ? {requestId:batch.requestId,changes:batch.changes} : null,exportedAt:new Date().toISOString()};
+  const changes = diffWorkspace(base,latest);
+  if (!changes.length && !batch) return null;
+  return {version:2,userId:base.member.user_id,changes,request:batch ? {requestId:batch.requestId,changes:batch.changes} : null,exportedAt:new Date().toISOString()};
 }

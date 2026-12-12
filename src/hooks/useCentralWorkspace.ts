@@ -35,7 +35,9 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
   const saveDraft = useCallback(()=>{
     if (!draftSlot.current) draftSlot.current=crypto.randomUUID();
     const key=base.current ? `navegando-pending:${base.current.member.user_id}:${draftSlot.current}` : null; if (!key) return;
-    try { localStorage.setItem(key,JSON.stringify(makePendingDraft(base.current!,latest.current,pending.current))); }
+    const draft = makePendingDraft(base.current!,latest.current,pending.current);
+    if (!draft) return;
+    try { localStorage.setItem(key,JSON.stringify(draft)); }
     catch { setMessage('O navegador não conseguiu preservar o rascunho. Baixe uma cópia antes de fechar esta página.'); }
   },[draftSlot]);
   const load = useCallback(async():Promise<void>=>{

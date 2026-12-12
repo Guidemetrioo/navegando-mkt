@@ -20,3 +20,19 @@ test('recovery payload retains changed evidence and request ID without copying u
  const batch={requestId:'stable-id',changes:[{kind:'pontos',id:'photo',expected:0,data:latest.pontos[0]}],sent:latest};
  const draft=makePendingDraft(base,latest,batch);assert.equal(draft.changes[0].data.foto_url,latest.pontos[0].foto_url);assert.equal(draft.request.requestId,'stable-id');assert(!JSON.stringify(draft).includes('xxxxx'));assert.equal(draft.request.sent,undefined);
 });
+
+test('clean sign-out must not create a draft that blocks the next login',()=>{
+ const {emptyWorkspace}=require('../src/lib/workspace.ts');
+ const base={member:{user_id:'u'},records:[]};
+ assert.equal(makePendingDraft(base,emptyWorkspace(),null),null);
+});
+test('legacy empty v2 drafts do not demand recovery but remain stored',()=>{
+ const s=storage(),key='navegando-pending:u:empty';
+ const raw=JSON.stringify({version:2,userId:'u',changes:[],request:null});s.setItem(key,raw);
+ assert.equal(readPendingDrafts(s,'u').length,0);assert.equal(s.getItem(key),raw);
+});
+test('uncertain requests, real evidence and unknown draft formats are never ignored',()=>{
+ const s=storage();
+ for(const [id,value]of [['request',{version:2,userId:'u',changes:[],request:{requestId:'same-request',changes:[]}}],['photo',{version:2,userId:'u',changes:[{kind:'pontos',data:{foto_url:'original-photo'}}],request:null}],['unknown',{version:1,data:[]}],['mismatch',{version:2,userId:'other',changes:[],request:null}]])s.setItem('navegando-pending:u:'+id,JSON.stringify(value));
+ assert.equal(readPendingDrafts(s,'u').length,4);
+});
