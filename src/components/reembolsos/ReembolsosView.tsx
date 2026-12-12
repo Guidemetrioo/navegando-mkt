@@ -16,7 +16,7 @@ export function ReembolsosView() {
     updateDespesaStatus,
     employees,
     loggedEmployeeId,
-    canManage,
+    canManageFinance: canManage,
   } = useAgenda();
 
   const currentMember = useMemo(

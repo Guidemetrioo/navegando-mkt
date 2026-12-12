@@ -155,9 +155,9 @@ test('reimbursements accept no receipt and still reject invalid attachments',()=
  for(const proof of ['invalid',42,{}])assert.throws(()=>validateChanges([{kind:'despesas',id:'test',expected:0,data:{...data,comprovante_arquivo:proof}}]),/comprovante/);
 });
 
-test('Bruna Financeiro only accesses attendance and financial modules',()=>{
- for(const view of ['ponto','financeiro'])assert(mayAccess('interno',view,'usr-bruna-financeiro'));
- for(const view of ['home','mes','briefing','clientes','backups','escala','feedback','relatorios','arquivos','banco-horas','reembolsos'])assert(!mayAccess('interno',view,'usr-bruna-financeiro'));
+test('Bruna Financeiro accesses attendance, finance and reimbursement modules only',()=>{
+ for(const view of ['ponto','financeiro','reembolsos'])assert(mayAccess('interno',view,'usr-bruna-financeiro'));
+ for(const view of ['home','mes','briefing','clientes','backups','escala','feedback','relatorios','arquivos','banco-horas'])assert(!mayAccess('interno',view,'usr-bruna-financeiro'));
  const scoped=scopeSnapshotForMember({member:{employee_id:'usr-bruna-financeiro',role:'interno',user_id:'test'},records:['events','deliverables','salarios','pontos','transacoes','clients'].map(kind=>({kind,id:kind,revision:1,data:{id:kind}}))});
  assert.deepEqual(scoped.records.map(r=>r.kind),['salarios','pontos','transacoes','clients']);
 });
