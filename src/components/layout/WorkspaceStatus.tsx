@@ -16,6 +16,15 @@ export function WorkspaceStatus() {
     return <div role="status" className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-400">Modo local: dados somente neste navegador. Não sincroniza com celular ou outros computadores. Exporte uma cópia antes de ativar a base central.</div>;
   }
   
+  if (syncStatus === 'recovery') return (
+    <details className="px-4 py-1 text-right text-xs text-[var(--ui-muted)]">
+      <summary className="cursor-pointer inline-block py-2">Dados pendentes</summary>
+      <div className="flex flex-wrap justify-end gap-3 py-2">
+        <button type="button" className="underline min-h-11" onClick={exportPendingDraft}>Baixar rascunho</button>
+        <button type="button" className="underline min-h-11" onClick={reloadWorkspace}>Revisar recuperação</button>
+      </div>
+    </details>
+  );
   if (syncStatus === 'saved') return null;
   const blocked = ['error', 'conflict', 'recovery'].includes(syncStatus);
   return (
