@@ -220,7 +220,7 @@ interface AgendaContextType {
   addTransacao: (tr: Omit<TransacaoFinanceira, 'id' | 'created_at'>) => TransacaoFinanceira;
   updateTransacaoStatus: (id: string, status: TransacaoStatus, dataPagamento?: string) => void;
   deleteTransacao: (id: string) => void;
-  addDespesaGravacao: (despesa: Omit<DespesaGravacao, 'id' | 'created_at'>) => DespesaGravacao;
+  addDespesaGravacao: (despesa: Omit<DespesaGravacao, 'id' | 'created_at'>, receiptId?: string) => DespesaGravacao;
   updateDespesaStatus: (id: string, status: StatusDespesa, obs?: string) => void;
   updateSalario: (employeeId: string, patch: Partial<FuncionarioSalario>) => void;
   markSalarioPago: (employeeId: string) => void;
@@ -315,6 +315,15 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   // State Ponto Eletrônico & Geolocalização
   const [pontos, setPontos] = useState<PontoRegistro[]>([]);
+  // Confirmed independent attendance is a UI overlay, never a queued workspace mutation.
+  const [directPoints,setDirectPoints]=useState<PontoRegistro[]>([]);
+  useEffect(()=>{
+    queueMicrotask(()=>setDirectPoints([]));
+    const confirmed=(event:Event)=>{const point=(event as CustomEvent<PontoRegistro>).detail;if(point?.employee_id===loggedEmployeeId&&point.photo_storage_path)setDirectPoints(rows=>[point,...rows.filter(p=>p.id!==point.id)]);};
+    window.addEventListener('navegando-attendance-confirmed',confirmed);
+    return()=>window.removeEventListener('navegando-attendance-confirmed',confirmed);
+  },[loggedEmployeeId]);
+
   const [atestados, setAtestados] = useState<AtestadoMedico[]>([]);
   const [isPontoModalOpen, setIsPontoModalOpen] = useState(false);
   const [pontoModalConfig, setPontoModalConfig] = useState<{
@@ -1312,10 +1321,10 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   // Registro de Despesa da Gravação (Qualquer Colaborador pode cadastrar na gravação)
   const addDespesaGravacao = useCallback(
-    (despesa: Omit<DespesaGravacao, 'id' | 'created_at'>): DespesaGravacao => {
+    (despesa: Omit<DespesaGravacao, 'id' | 'created_at'>, receiptId?: string): DespesaGravacao => {
       const item: DespesaGravacao = {
         ...despesa,
-        id: `desp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: receiptId || `desp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         created_at: new Date().toISOString(),
       };
 
@@ -1766,7 +1775,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         reels: enrichedReels,
         mentions: enrichedMentions,
         socialAccounts,
-        pontos: canManageFinance || isViewerOnly ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId),
+        pontos: [...directPoints.filter(p=>p.employee_id===loggedEmployeeId&&!enrichedPontos.some(row=>row.id===p.id)),...(canManageFinance || isViewerOnly ? enrichedPontos : enrichedPontos.filter(p => p.employee_id === loggedEmployeeId))],
         addPonto: (entry) => {
           if (!allowed(entry.employee_id === loggedEmployeeId)) throw new Error('Operação não permitida para este perfil ou estado de sincronização.');
           return addPonto(entry);
@@ -1910,7 +1919,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         addTransacao: guarded(canManageFinance, addTransacao),
         updateTransacaoStatus: guarded(canManageFinance, updateTransacaoStatus),
         deleteTransacao: guarded(canManageFinance, deleteTransacao),
-        addDespesaGravacao: (d) => guarded(d.employee_id === loggedEmployeeId && d.status === 'pendente', addDespesaGravacao)(d),
+        addDespesaGravacao: (d, id) => guarded(d.employee_id === loggedEmployeeId && d.status === 'pendente', addDespesaGravacao)(d, id),
         updateDespesaStatus: (id, status, obs) => guarded(canManageFinance, updateDespesaStatus)(id, status, obs),
         updateSalario: guarded(canManageFinance, updateSalario),
         markSalarioPago: guarded(canManageFinance, markSalarioPago),

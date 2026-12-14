@@ -70,6 +70,7 @@ export interface PontoRegistro {
   status_localizacao: PontoStatus; // 'no_local' (<300m), 'fora_do_raio', etc.
   endereco?: string; // Endereço real detectado via GPS / reverse geocoding
   photo_storage_path?: string;
+  thumbnail_url?: string;
   rua?: string;
   endereco_fonte?: string;
   observacao?: string;
@@ -332,6 +333,9 @@ export interface DespesaGravacao {
   data: string; // YYYY-MM-DD
   comprovante_url?: string;
   comprovante_arquivo?: string; // Data URL (Base64) da imagem ou PDF do comprovante anexado
+  comprovante_storage_path?: string;
+  comprovante_sha256?: string;
+  comprovante_size?: number;
   comprovante_nome?: string; // Nome original do arquivo enviado
   status: StatusDespesa;
   observacao_gestor?: string;

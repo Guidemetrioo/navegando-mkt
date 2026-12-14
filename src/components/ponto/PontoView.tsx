@@ -8,6 +8,7 @@ import { IS_DEMO } from '@/lib/app-mode';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { pontoDateRange, type PontoPeriod } from '@/lib/ponto-date-range';
+import {fetchJsonWithTimeout} from '@/lib/request-timeout';
 import { todayInSaoPaulo } from '@/lib/date-utils';
 import { useAgenda } from '@/context/AgendaContext';
 import { filterPontoHistory, paginatePontoHistory } from '@/lib/ponto-history';
@@ -131,12 +132,30 @@ export function PontoView() {
   });
   const clearFilters = () => {
     setSelectedFilterEmpId('all'); setSelectedFilterClientId('all');
-    setSelectedFilterTipo('all'); setStartDate(''); setEndDate('');
+    setSelectedFilterTipo('all'); const today=todayInSaoPaulo();setStartDate(today.slice(0,7)+'-01');setEndDate(today);
   };
 
   const [historyPage,setHistoryPage] = useState({ key:'',page:0 });
   const filtersKey = JSON.stringify([selectedFilterEmpId,selectedFilterClientId,selectedFilterTipo,startDate,endDate,loggedEmployeeId]);
-  const history = paginatePontoHistory(filteredPontos,historyPage.key === filtersKey ? historyPage.page : 0);
+  const page=historyPage.key===filtersKey?historyPage.page:0;
+  const [remoteHistory,setRemoteHistory]=useState<{key:string;page:number;total:number;items:PontoRegistro[];compatibility:boolean}|null>(null);
+  const [historyError,setHistoryError]=useState('');const [historyLoading,setHistoryLoading]=useState(false);const [historyRefresh,setHistoryRefresh]=useState(0);
+  useEffect(()=>{const changed=()=>setHistoryRefresh(i=>i+1);window.addEventListener('navegando-attendance-confirmed',changed);return()=>window.removeEventListener('navegando-attendance-confirmed',changed);},[]);
+  useEffect(()=>{
+    if(IS_DEMO||!startDate||!endDate||invalidPeriod)return;let active=true;
+    queueMicrotask(()=>{if(active){setHistoryLoading(true);setHistoryError('');}});
+    const q=new URLSearchParams({start:startDate,end:endDate,page:String(page)});
+    if(isManagerOrOwner&&selectedFilterEmpId!=='all')q.set('employee',selectedFilterEmpId);
+    if(selectedFilterClientId!=='all')q.set('client',selectedFilterClientId);
+    if(selectedFilterTipo!=='all')q.set('type',selectedFilterTipo);
+    void fetchJsonWithTimeout('/api/ponto/history?'+q).then(({response,data})=>{if(!active)return;if(!response.ok)throw new Error(data.error||'Histórico indisponível.');
+      const lastPage=Math.max(0,Math.ceil(data.total/25)-1);if(page>lastPage){setHistoryPage({key:filtersKey,page:lastPage});return;}
+      setRemoteHistory({key:filtersKey,page,total:data.total,compatibility:data.compatibility,items:data.records.map((r:{data:PontoRegistro})=>({...r.data,employee:employees.find(e=>e.id===r.data.employee_id),client:clients.find(c=>c.id===r.data.client_id)}))});
+    }).catch(error=>{if(active)setHistoryError(error instanceof Error?error.message:'Histórico indisponível.');}).finally(()=>{if(active)setHistoryLoading(false);});return()=>{active=false;};
+  },[filtersKey,page,historyRefresh,startDate,endDate,invalidPeriod,isManagerOrOwner,selectedFilterEmpId,selectedFilterClientId,selectedFilterTipo,employees,clients]);
+  const localHistory=paginatePontoHistory(filteredPontos,page);
+  const remote=remoteHistory?.key===filtersKey&&remoteHistory.page===page?remoteHistory:null;
+  const history=remote?{...localHistory,page,total:remote.total,pageCount:Math.max(1,Math.ceil(remote.total/25)),start:page*25,items:remote.items}:localHistory;
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const changeHistoryPage = (page:number) => {
     setHistoryPage({key:filtersKey,page});
@@ -439,14 +458,14 @@ export function PontoView() {
       </section>
 
       <div className="text-xs text-zinc-400" role="status" aria-live="polite">
-        {invalidPeriod ? 'A data final deve ser igual ou posterior à data inicial.' : `${filteredPontos.length} registro(s) encontrado(s)`}
+        {invalidPeriod ? 'A data final deve ser igual ou posterior à data inicial.' : `${history.total} registro(s) encontrado(s)`}
         <span className="block mt-1">{isManagerOrOwner ? 'Pontos de toda a equipe' : 'Seus pontos'} · Mais recentes primeiro · Horário de Brasília (São Paulo)</span>
         {canAdjustPonto && <span className="block mt-1 text-[var(--ui-accent)]">Toque no registro para ajustar o ponto.</span>}
       </div>
 
       <h3 ref={historyHeading} className="scroll-mt-20 text-base font-semibold text-foreground">Histórico de batidas</h3>
       {/* 3. CONTEÚDO PRINCIPAL (Cards ou Tabela) */}
-      {filteredPontos.length === 0 ? (
+      {history.total === 0 ? (
         <div className="py-16 text-center rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-8 flex flex-col items-center gap-3">
           <Camera className="w-10 h-10 text-zinc-500 animate-pulse" />
           <h4 className="text-base font-bold text-zinc-200">Nenhum registro de ponto encontrado</h4>
@@ -515,7 +534,7 @@ export function PontoView() {
                       title="Clique para ampliar a foto"
                     >
                       <img loading="lazy" decoding="async"
-                        src={p.foto_url}
+                        src={p.thumbnail_url || p.foto_url}
                         alt="Foto do colaborador"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
@@ -645,7 +664,7 @@ export function PontoView() {
                               })
                             }
                             className="rounded-xl cursor-pointer">
-                            <img src={p.foto_url} alt={`Foto do ponto de ${p.employee?.nome || p.employee_id}`}
+                            <img loading="lazy" decoding="async" src={p.thumbnail_url || p.foto_url} alt={`Foto do ponto de ${p.employee?.nome || p.employee_id}`}
                               className="w-14 h-14 rounded-xl object-cover border border-[var(--ui-border)]" />
                           </button>
                         ) : (
@@ -712,6 +731,8 @@ export function PontoView() {
         </div>
       )}
 
+      {historyLoading&&<p role="status" className="text-xs text-[var(--ui-muted)]">Consultando histórico…</p>}
+      {historyError&&<div role="alert" className="text-sm text-amber-300">{historyError} <button type="button" className="underline min-h-11" onClick={()=>setHistoryRefresh(i=>i+1)}>Tentar novamente</button></div>}
       {history.total > 0 && <nav aria-label="Páginas do histórico de ponto" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
         <span className="text-xs text-zinc-400">{history.start+1}–{history.start+history.items.length} de {history.total} registros · Página {history.page+1} de {history.pageCount}</span>
         <div className="grid grid-cols-2 gap-2">

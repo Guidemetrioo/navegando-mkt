@@ -271,15 +271,52 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     await as('film');assert(!(await snapshot()).records.some(row=>row.id==='hours-test'));
     await as('manager');await assert.rejects(commit([change('banco_horas','hours-test',{...own.data,minutos:50},0)]),/alterado/);
   });
+  await t.test('attendance pages enforce personal scope, stable boundaries and bounded sizes',async()=>{
+    await db.exec('reset role');await db.query('update public.agency_members set active=true where employee_id=$1',['usr-isa']);await as('manager');const now=(await db.query("select (now() at time zone 'America/Sao_Paulo')::date::text as day")).rows[0].day;
+    const get=async(role,employee=null,page=0,size=1)=>{await as(role);return (await db.query('select public.agency_attendance_page($1::date,$1::date,$2,null,null,$3,$4) as result',[now,employee,page,size])).rows[0].result;};
+    const first=await get('manager');const next=await get('manager',null,1);assert(first.total>1);assert.equal(first.records.length,1);assert.notEqual(first.records[0].id,next.records[0].id);
+    const own=await get('model',null,0,100);assert(own.records.every(r=>r.data.employee_id==='usr-isa'));
+    assert.equal((await get('model','usr-victor')).total,0);
+    await assert.rejects(get('manager',null,0,1000),/inválidos/);await assert.rejects(get('manager',null,0,null),/inválidos/);
+    await as('model');assert.equal((await db.query("select public.agency_attendance_evidence('p-real') as result")).rows[0].result,null);
+    await as('manager');assert((await db.query("select public.agency_attendance_evidence('p-real') as result")).rows[0].result.foto_url);
+    await as('viewer');assert.equal((await db.query('select public.agency_evidence_access($1) as allowed',[actors.film])).rows[0].allowed,true);
+  });
+  await t.test('receipt relocation is service-only, verified, versioned, idempotent and storage stays private',async()=>{
+    await db.exec('reset role');const id='receipt-external';const before={id,employee_id:'usr-isa',comprovante_arquivo:'data:image/png;base64,aGVsbG8='};
+    await db.query("insert into public.agency_records(kind,id,data) values('despesas',$1,$2::jsonb)",[id,JSON.stringify(before)]);
+    const {sha256}=await import('../scripts/backup-codec.mjs');const sha=sha256(Buffer.from('hello')),path=id+'/'+sha+'.png';const md5=(await db.query("select md5($1) as hash",[before.comprovante_arquivo])).rows[0].hash;
+    const relocate=()=>db.query('select public.agency_externalize_receipt($1,1,$2,$3,$4,5) as result',[id,md5,path,sha]);
+    await as('model');await assert.rejects(relocate,/permission denied/);
+    await db.exec('reset role');await assert.rejects(relocate,/ainda não armazenado/);
+    await db.query("insert into storage.objects(bucket_id,name) values('reembolso-evidencias',$1)",[path]);
+    await db.exec('set role service_role');assert.equal((await relocate()).rows[0].result.saved,true);assert.equal((await relocate()).rows[0].result.already_applied,true);
+    await as('model');assert.equal((await db.query('select public.agency_can_read_receipt_file($1) as allowed',[path])).rows[0].allowed,true);
+    await as('film');assert.equal((await db.query('select public.agency_can_read_receipt_file($1) as allowed',[path])).rows[0].allowed,false);
+    await db.exec('reset role');const stored=(await db.query("select data from public.agency_records where id=$1",[id])).rows[0].data;assert.equal(stored.comprovante_storage_path,path);assert(!stored.comprovante_arquivo.startsWith('data:'));
+
+  });
+  await t.test('new optional uploads are owned, immutable and do not embed file bytes',async()=>{
+    const {sha256}=await import('../scripts/backup-codec.mjs');const sha=sha256(Buffer.from('hello'));const id='expense-upload';const path=actors.model+'/'+id+'/'+sha+'.jpg';
+    await db.exec('reset role');await db.query("insert into storage.objects(bucket_id,name) values('reembolso-evidencias',$1)",[path]);
+    const payload={employee_id:'usr-isa',event_id:'reembolso-direto',valor:16,descricao:'Transporte',data:'2026-12-14',categoria:'outros',status:'pendente',comprovante_arquivo:'private:reembolso-evidencias/'+id+'/image/jpeg',comprovante_storage_path:path,comprovante_sha256:sha,comprovante_size:5};
+    await as('model');const saved=await commit([change('despesas',id,payload)]);assert.equal(saved.records.find(r=>r.id===id).data.comprovante_storage_path,path);
+    await assert.rejects(commit([change('despesas','expense-other-id',{...payload,comprovante_arquivo:'private:reembolso-evidencias/expense-other-id/image/jpeg'})]),/Arquivo privado/);
+    await as('model2');await assert.rejects(commit([change('despesas','expense-stolen',{...payload,employee_id:'usr-gi',comprovante_arquivo:'private:reembolso-evidencias/expense-stolen/image/jpeg'})]),/Arquivo privado/);
+    await as('manager');const row=(await snapshot()).records.find(r=>r.id===id);await commit([change('despesas',id,{...row.data,status:'aprovado'},row.revision)]);
+    await db.exec('reset role');const stored=(await db.query("select data from public.agency_records where id=$1",[id])).rows[0].data;assert(!JSON.stringify(stored).includes('base64,'));
+  });
   await t.test('backup snapshot is private and encrypted export can be restored offline',async()=>{
     await as('manager');await assert.rejects(db.query('select public.agency_backup_snapshot()'),/permission denied/);
     await db.exec('reset role');const tables=(await db.query('select public.agency_backup_snapshot() as backup')).rows[0].backup.tables;
     const {sha256}=await import('../scripts/backup-codec.mjs');
     const paths=new Set(tables.agency_records.filter(row=>row.kind==='pontos').map(row=>row.data.foto_url.slice('private:ponto-evidencias/'.length)));
     const files=[...paths].map(path=>{const bytes=Buffer.from('evidence-fixture');return {path,base64:bytes.toString('base64'),sha256:sha256(bytes)};});
+    for(const row of tables.agency_records.filter(r=>r.kind==='despesas'&&r.data.comprovante_storage_path)){const bytes=Buffer.from('hello');files.push({bucket:'reembolso-evidencias',path:row.data.comprovante_storage_path,base64:bytes.toString('base64'),sha256:sha256(bytes)});}
     const report=await drillBackup({version:1,schemaVersion:3,createdAt:new Date().toISOString(),tables,files});assert.equal(report.restored,true);
   });
   await t.test('restoring a database snapshot recovers records and access rules',async()=>{
+    await db.exec('reset role');await db.query('update public.agency_members set active=false where employee_id=$1',['usr-isa']);
     await db.exec('reset role');
     const image=await db.dumpDataDir();
     const recovered=new PGlite({loadDataDir:image});

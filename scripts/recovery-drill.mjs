@@ -29,14 +29,16 @@ export async function drillBackup(bundle){
   await db.exec('truncate public.agency_feedback, public.agency_members, public.agency_records, public.agency_audit, public.agency_requests');
   const userIds=new Set([...bundle.tables.agency_members.map(row=>row.user_id),...bundle.tables.agency_audit.map(row=>row.actor),...bundle.tables.agency_requests.map(row=>row.actor)].filter(Boolean));
   for(const id of userIds)await db.query('insert into auth.users(id) values($1) on conflict do nothing',[id]);
+  await db.exec('alter table public.agency_records disable trigger receipt_upload_guard');
   for(const name of ['agency_members','agency_records','agency_audit','agency_requests',...(bundle.tables.agency_feedback ? ['agency_feedback'] : [])]){
     for(const row of bundle.tables[name]) await db.query(`insert into public.${name} overriding system value select * from jsonb_populate_record(null::public.${name},$1::jsonb)`,[JSON.stringify(row)]);
     const recovered=(await db.query(`select to_jsonb(t) as row from public.${name} t`)).rows.map(result=>result.row);
     const normalize=value=>JSON.stringify(Object.fromEntries(Object.entries(value).map(([key,v])=>[key,['created_at','updated_at','deleted_at','happened_at'].includes(key) && typeof v==='string' ? new Date(v).toISOString() : v])),(_key,v)=>v && typeof v==='object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))) : v);
     assert.deepEqual(recovered.map(normalize).sort(),bundle.tables[name].map(normalize).sort(),`Dados divergentes na restauração de ${name}`);
   }
+  await db.exec('alter table public.agency_records enable trigger receipt_upload_guard');
   for(const file of bundle.files){
-    const target=join(temp,...file.path.split('/'));
+    const target=join(temp,file.bucket||'ponto-evidencias',...file.path.split('/'));
     await mkdir(dirname(target),{recursive:true});
     await writeFile(target,Buffer.from(file.base64,'base64'),{flag:'wx'});
     assert.equal(sha256(await readFile(target)),file.sha256,'Evidência restaurada divergente');

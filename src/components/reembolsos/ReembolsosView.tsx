@@ -1,4 +1,5 @@
 'use client';
+import {prepareReceipt,uploadReceipt} from '@/lib/receipt-image';
 import { receiptSource as getReceiptSource, receiptIsImage } from '@/lib/reimbursement-receipt';
 
 import React, { useState, useMemo } from 'react';
@@ -17,6 +18,7 @@ export function ReembolsosView() {
     employees,
     loggedEmployeeId,
     canManageFinance: canManage,
+    syncStatus,
   } = useAgenda();
 
   const currentMember = useMemo(
@@ -31,6 +33,10 @@ export function ReembolsosView() {
   // ==========================================
   const [valorInput, setValorInput] = useState('');
   const [razaoInput, setRazaoInput] = useState('');
+  const [receiptFile,setReceiptFile]=useState<File|null>(null);
+  const [sending,setSending]=useState(false);const [uploadProgress,setUploadProgress]=useState(0);
+  const receiptId=React.useRef<string>('');const sendingRef=React.useRef(false);const fileInput=React.useRef<HTMLInputElement>(null);
+  const [uploadedReceipt,setUploadedReceipt]=useState<Partial<DespesaGravacao>|null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Filtros exclusivos para Gestores
@@ -41,7 +47,8 @@ export function ReembolsosView() {
   // Modal de visualização de comprovante
   const [previewReceipt, setPreviewReceipt] = useState<DespesaGravacao | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    if(sendingRef.current){e.preventDefault();return;}
     e.preventDefault();
     setFormError(null);
 
@@ -57,8 +64,17 @@ export function ReembolsosView() {
     }
 
     let submitted: ReturnType<typeof addDespesaGravacao> | undefined;
+    sendingRef.current=true;setSending(true);
     try {
+      let attachment=uploadedReceipt;
+      if(receiptFile&&!attachment){
+        if(!receiptId.current)receiptId.current='desp-'+crypto.randomUUID();
+        const prepared=await prepareReceipt(receiptFile);
+        const result=await uploadReceipt(prepared,receiptId.current,setUploadProgress);
+        attachment={...result,comprovante_nome:prepared.name} as Partial<DespesaGravacao>;setUploadedReceipt(attachment);
+      }
       submitted = addDespesaGravacao({
+      ...attachment,
       event_id: 'reembolso-direto',
       employee_id: currentMember?.id || loggedEmployeeId,
       employee_nome: currentMember?.nome || 'Colaborador',
@@ -67,17 +83,17 @@ export function ReembolsosView() {
       valor: numericVal,
       data: todayInSaoPaulo(),
       status: 'pendente',
-    });
+    }, receiptFile?receiptId.current:undefined);
 
-    } catch {
-      return;
-    }
+    } catch(error) {
+      setFormError(error instanceof Error?error.message:'Não foi possível enviar. Seus campos foram preservados.');return;
+    }finally{sendingRef.current=false;setSending(false);}
 
     if (!submitted) return;
 
     // Limpa os campos após enviar
     setValorInput('');
-    setRazaoInput('');
+    setRazaoInput('');setReceiptFile(null);setUploadedReceipt(null);receiptId.current='';setUploadProgress(0);if(fileInput.current)fileInput.current.value='';
   };
 
   // ==========================================
@@ -226,7 +242,7 @@ export function ReembolsosView() {
             <div className="relative">
               <DollarSign className="w-4 h-4 text-[var(--ui-accent)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                id="reembolso-valor"
+                id="reembolso-valor" disabled={sending}
                 type="text"
                 inputMode="decimal"
                 placeholder="Ex: 48,90"
@@ -247,7 +263,7 @@ export function ReembolsosView() {
               2. Razão da Despesa *
             </label>
             <input
-              id="reembolso-razao"
+              id="reembolso-razao" disabled={sending}
               type="text"
               placeholder="Ex: Uber ida e volta gravação, Estacionamento, Alimentação..."
               value={razaoInput}
@@ -257,12 +273,20 @@ export function ReembolsosView() {
             />
           </div>
 
+          <div className="space-y-2">
+            <label htmlFor="reembolso-comprovante" className="block text-xs font-bold">Comprovante (opcional)</label>
+            <input ref={fileInput} id="reembolso-comprovante" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={sending}
+              onChange={e=>{setReceiptFile(e.target.files?.[0]||null);setUploadedReceipt(null);setUploadProgress(0);receiptId.current='';}} className="w-full text-sm" />
+            <p className="text-xs text-zinc-400">Foto ou PDF. Imagens são comprimidas automaticamente; PDF até 4 MB.</p>
+            {receiptFile&&<button type="button" disabled={sending} onClick={()=>{setReceiptFile(null);setUploadedReceipt(null);receiptId.current='';if(fileInput.current)fileInput.current.value='';}} className="text-xs underline min-h-11">Remover anexo</button>}
+            {sending&&<p role="status" className="text-xs">{uploadProgress===100?'Conferindo arquivo…':uploadProgress>0?`Enviando comprovante: ${uploadProgress}%`:'Preparando envio…'}</p>}
+          </div>
           <button
-            type="submit"
+            type="submit" disabled={sending||['loading','signed-out','setup','conflict','recovery'].includes(syncStatus)}
             className="gradient-cta w-full py-3.5 px-5 rounded-2xl text-foreground font-black text-xs sm:text-sm shadow-lg transition-all hover:scale-[1.01] active:scale-95 cursor-pointer flex items-center justify-center gap-2"
           >
             <Receipt className="w-4 h-4" />
-            <span>Enviar Pedido de Reembolso</span>
+            <span>{sending?'Enviando…':'Enviar Pedido de Reembolso'}</span>
           </button>
         </form>
 

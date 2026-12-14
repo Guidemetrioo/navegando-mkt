@@ -83,36 +83,14 @@ export function apiFailure(error: unknown) {
 
 export async function signEvidence(
   snapshot: CloudSnapshot,
-  supabase: Awaited<ReturnType<typeof createClient>>
+  _supabase: Awaited<ReturnType<typeof createClient>>
 ) {
-  const photos = snapshot.records.filter(
-    (row) =>
-      row.kind === 'pontos' &&
-      typeof row.data.foto_url === 'string' &&
-      row.data.foto_url.startsWith('private:ponto-evidencias/')
-  );
-  const paths = photos.map((row) =>
-    (row.data.foto_url as string).slice('private:ponto-evidencias/'.length)
-  );
-  const signed = new Map<string, string>();
-  for (let start = 0; start < paths.length; start += 100) {
-    const result = await supabase.storage
-      .from('ponto-evidencias')
-      .createSignedUrls(paths.slice(start, start + 100), 3600);
-    for (const item of result.data || [])
-      if (item.path && item.signedUrl) signed.set(item.path, item.signedUrl);
-  }
-  for (const row of snapshot.records) {
-    const photo = row.data.foto_url;
-    if (
-      row.kind !== 'pontos' ||
-      typeof photo !== 'string' ||
-      !photo.startsWith('private:ponto-evidencias/')
-    )
-      continue;
-    const path = photo.slice('private:ponto-evidencias/'.length);
-    row.data.photo_storage_path = path;
-    row.data.foto_url = signed.get(path) || '';
-  }
-  return compactWorkspaceReceipts(snapshot);
+  // Only expose same-origin protected routes. Files are fetched when actually displayed.
+  const records=snapshot.records.map(row=>{
+    const photo=row.data.foto_url;
+    if(row.kind!=='pontos'||typeof photo!=='string'||!photo.startsWith('private:ponto-evidencias/'))return row;
+    const path=photo.slice('private:ponto-evidencias/'.length);
+    return {...row,data:{...row.data,photo_storage_path:path,foto_url:`/api/ponto/${encodeURIComponent(row.id)}/photo`,thumbnail_url:`/api/ponto/${encodeURIComponent(row.id)}/photo?size=thumb`}};
+  });
+  return compactWorkspaceReceipts({...snapshot,records});
 }

@@ -29,6 +29,7 @@ Module._load=function(name,...rest){
 };
 const {requireMember,requireActiveIdentity}=require('../src/lib/server/workspace-api.ts');
 const workspace=require('../src/app/api/workspace/route.ts');
+const attendance=require('../src/app/api/ponto/submit/route.ts');
 const legacy=require('../src/app/api/auth/team-session/route.ts');
 Module._load=original;
 function reset(){version=2;authError=null;user={id:'user-real'};snapshotError=null;commitError=null;snapshot=defaultSnapshot;calls=[];uploads=0;}
@@ -133,3 +134,8 @@ test('compact baseline fetches only the referenced attachment before updating re
  assert.equal(calls.find(call=>call.name==='agency_commit_checked').args.p_changes[0].data.comprovante_arquivo,proof);
  attachmentData=null;
 });
+
+test('dedicated attendance endpoint rejects unrelated mutations before any upload or commit',async()=>{reset();version=3;const response=await attendance.POST(request([clientChange]));assert.equal(response.status,400);assert.equal(uploads,0);assert(!calls.some(c=>c.name.startsWith('agency_commit')));});
+test('dedicated attendance endpoint still requires an authenticated member',async()=>{reset();user=null;const response=await attendance.POST(request([]));assert.equal(response.status,401);assert.equal(uploads,0);});
+
+test('a workspace snapshot failure does not block the dedicated attendance preflight',async()=>{reset();version=3;snapshotError={code:'08006'};const response=await attendance.POST(request([clientChange]));assert.equal(response.status,400);assert(!calls.some(c=>c.name==='agency_snapshot'||c.name==='agency_snapshot_compact'));});

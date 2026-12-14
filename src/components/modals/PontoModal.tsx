@@ -1,5 +1,7 @@
 'use client';
+import {sendAttendance} from '@/lib/attendance-send';
 import { pontoLocationBlock, LOCATION_OPTIONS } from '@/lib/ponto-location';
+import { RestaurantPicker } from '@/components/ponto/RestaurantPicker';
 import { suggestedPontoEvent } from '@/lib/ponto-schedule';
 import { todayInSaoPaulo } from '@/lib/date-utils';
 import { nextPonto, isInternalEmployee, PONTO_LABELS, INTERNAL_PONTO_SEQUENCE } from '@/lib/ponto-flow';
@@ -73,7 +75,21 @@ export function PontoModal() {
 
   const submittedPonto=submittedPontoDraft ? pontos.find(p=>p.id===submittedPontoDraft.id) || submittedPontoDraft : null;
 
-  const isConfirmed=Boolean(!IS_DEMO && submittedPonto?.photo_storage_path && syncStatus==='saved');
+  const [attendanceError,setAttendanceError]=useState('');
+  const [attendanceBusy,setAttendanceBusy]=useState(false);
+  const attendanceLock=useRef(false);
+  const attendanceRequest=useRef<{point:PontoRegistro;requestId:string}|null>(null);
+  const isConfirmed=Boolean(!IS_DEMO && submittedPonto?.photo_storage_path);
+  const independentStatus=IS_DEMO?syncStatus:['saved','pending','error','conflict','recovery'].includes(syncStatus)?'saved':syncStatus;
+  const sendPoint=async()=>{
+    const request=attendanceRequest.current;if(!request||attendanceLock.current)return;
+    attendanceLock.current=true;
+    setAttendanceBusy(true);setAttendanceError('');
+    try{const slot='navegando-attendance:'+request.point.employee_id;const existing=localStorage.getItem(slot);if(existing&&JSON.parse(existing).requestId!==request.requestId)throw new Error('Há outra tentativa pendente. Reabra o ponto para recuperá-la antes de continuar.');localStorage.setItem(slot,JSON.stringify(request));const confirmed=await sendAttendance(request.point,request.requestId);setSubmittedPonto(confirmed);if(JSON.parse(localStorage.getItem(slot)||'null')?.requestId===request.requestId)localStorage.removeItem(slot);window.dispatchEvent(new CustomEvent('navegando-attendance-confirmed',{detail:confirmed}));}
+    catch(error){setAttendanceError(error instanceof Error?error.message:'Ponto não confirmado. A tentativa foi preservada.');}
+    finally{attendanceLock.current=false;setAttendanceBusy(false);}
+  };
+
 
   // Relógio em tempo real
   const [currentTime, setCurrentTime] = useState<string>('');
@@ -97,10 +113,9 @@ export function PontoModal() {
   const tipo = manualTipo || suggestedTipo || 'saida';
   const dayCompleted = !manualTipo && suggestedTipo === null;
   const locationBlock = pontoLocationBlock({ latitude, longitude, accuracy, timestamp: locationTimestamp }, permissionState, isLocating);
-  const readyToRegister = !locationBlock && pontoSyncAllowsSubmission(syncStatus, IS_DEMO);
+  const readyToRegister = !locationBlock && pontoSyncAllowsSubmission(independentStatus, IS_DEMO);
 
-  const submissionBlock = pontoSubmissionBlock({ hasPhoto: Boolean(photoDataUrl), dayCompleted, status: syncStatus, demo: IS_DEMO }) || locationBlock;
-  const canRetrySync = syncStatus === 'error' || syncStatus === 'conflict';
+  const submissionBlock = pontoSubmissionBlock({ hasPhoto: Boolean(photoDataUrl), dayCompleted, status: independentStatus, demo: IS_DEMO }) || locationBlock;
 
   // Iniciar webcam com suporte a Frontal/Traseira
   const startCamera = useCallback(async (facing: 'user' | 'environment' = cameraFacing) => {
@@ -270,6 +285,8 @@ export function PontoModal() {
       setAtestadoArquivo('');
       setAtestadoNome('');
 
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore a durable external draft once when the dialog opens.
+      if(!IS_DEMO){try{const raw=localStorage.getItem('navegando-attendance:'+loggedEmployeeId);if(raw){const saved=JSON.parse(raw);if(saved.point?.employee_id===loggedEmployeeId && saved.requestId){attendanceRequest.current=saved;setSubmittedPonto(saved.point);submittedRef.current=true;void sendPoint();return;}}}catch{setAttendanceError('Não foi possível recuperar a tentativa anterior. Preserve os dados deste navegador.');}}
       const openingMember = employees.find(e => e.id === loggedEmployeeId);
       const scheduledEvent = suggestedPontoEvent(openingMember, eventsRef.current, pontos, new Date());
       // A restaurant chosen explicitly in the agenda takes precedence over a suggestion.
@@ -357,7 +374,7 @@ export function PontoModal() {
   const registerPonto = (capturedPhoto = photoDataUrl) => {
     if (submittedRef.current) return;
     if (dayCompleted) { alert('Os registros de hoje já foram concluídos.'); return; }
-    if (!pontoSyncAllowsSubmission(syncStatus, IS_DEMO)) { alert(pontoSubmissionBlock({ hasPhoto: Boolean(capturedPhoto), dayCompleted, status: syncStatus, demo: IS_DEMO }) || 'Confira a sincronização antes de registrar.'); return; }
+    if (!pontoSyncAllowsSubmission(independentStatus, IS_DEMO)) { alert(pontoSubmissionBlock({ hasPhoto: Boolean(capturedPhoto), dayCompleted, status: independentStatus, demo: IS_DEMO }) || 'Confira a sincronização antes de registrar.'); return; }
 
     if (!capturedPhoto) {
       alert('Tire uma foto com a câmera para registrar o ponto.');
@@ -381,7 +398,7 @@ export function PontoModal() {
 
     submittedRef.current = true;
     try {
-    const novoPonto = addPonto({
+    const payload: Omit<PontoRegistro,'id'|'created_at'> = {
       employee_id: employeeId,
       client_id: internalEmployee ? null : clientId || null,
       event_id: internalEmployee ? null : eventId || null,
@@ -399,7 +416,9 @@ export function PontoModal() {
       observacao: observacao.trim() || undefined,
       atestado_arquivo: atestadoArquivo || undefined,
       atestado_nome: atestadoNome || undefined,
-    });
+    };
+    const novoPonto=IS_DEMO?addPonto(payload):{...payload,id:`ponto-${crypto.randomUUID()}`,created_at:exactIso};
+    if(!IS_DEMO)attendanceRequest.current={point:novoPonto,requestId:crypto.randomUUID()};
 
     if (atestadoArquivo && currentMember) {
       addAtestado({
@@ -413,6 +432,7 @@ export function PontoModal() {
     }
 
     if(novoPonto) setSubmittedPonto(novoPonto);
+    if(!IS_DEMO)void sendPoint();
     } catch (error) {
       submittedRef.current = false;
       alert(error instanceof Error ? error.message : 'O ponto não foi enviado. Sua foto foi preservada.');
@@ -472,13 +492,13 @@ export function PontoModal() {
                 Ponto de {PONTO_LABELS[submittedPonto.tipo]} {IS_DEMO ? 'salvo neste navegador' : isConfirmed ? 'confirmado na base central' : 'aguardando confirmação central'}
               </h4>
               <p className="text-xs text-zinc-400 mt-1">
-                Horário informado: <strong className="text-emerald-400 font-mono">{new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' })}</strong>. Aguarde o status de sincronização da base central.
+                Horário informado: <strong className="text-emerald-400 font-mono">{new Date(submittedPonto.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' })}</strong>. A confirmação deste ponto é independente das outras categorias.
               </p>
             </div>
 
             {!IS_DEMO && !isConfirmed && <div role="status" className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-              <p>{syncMessage || 'Seu ponto está na fila de envio. Aguarde a confirmação; não registre outra saída.'}</p>
-              {canRetrySync && <button type="button" onClick={retrySync} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar confirmar o mesmo registro</button>}
+              <p>{attendanceError || 'Confirmando seu ponto diretamente na base central. Não repita a batida.'}</p>
+              {attendanceError && <button type="button" disabled={attendanceBusy} onClick={()=>void sendPoint()} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar confirmar o mesmo registro</button>}
             </div>}
 
             {/* Cartão Comprovante */}
@@ -594,23 +614,7 @@ export function PontoModal() {
               <label className="block text-xs font-semibold text-zinc-300 dark:text-zinc-300 text-zinc-700 mb-1">
                 Restaurante / Local da Gravação (Opcional)
               </label>
-              <div className="relative">
-                <select
-                  value={clientId}
-                  onChange={(e) => { setClientId(e.target.value); setEventId(null); }}
-                  className="w-full bg-[var(--ui-raised)] dark:bg-[var(--ui-raised)] bg-slate-50 text-foreground dark:text-foreground text-zinc-900 border border-[var(--ui-border)] dark:border-[var(--ui-border)] border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
-                >
-                  <option value="" className="bg-[var(--ui-raised)] text-zinc-400">
-                    Sem restaurante (registrar apenas o GPS atual)
-                  </option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id} className="bg-[var(--ui-raised)] text-foreground">
-                      {c.nome} {c.endereco ? `— ${c.endereco}` : ''}
-                    </option>
-                  ))}
-                </select>
-                <Building className="w-4 h-4 text-zinc-400 absolute right-3 top-2.5 pointer-events-none" />
-              </div>
+              <RestaurantPicker clients={clients} value={clientId} onChange={id=>{setClientId(id);setEventId(null);}} />
               {selectedSchedule && <p className="mt-2 text-xs text-[var(--ui-accent)]">Na sua agenda: {selectedClient?.nome} · {selectedSchedule.hora_inicio.slice(0, 5)} às {selectedSchedule.hora_fim.slice(0, 5)}</p>}
             </div>
 
@@ -904,8 +908,8 @@ export function PontoModal() {
             {/* 6. Botão de Envio */}
             {submissionBlock && <div id="ponto-submit-help" role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 space-y-2">
               <p>{submissionBlock}</p>
-              {syncMessage && !pontoSyncAllowsSubmission(syncStatus, IS_DEMO) && <p className="break-words">{syncMessage}</p>}
-              {canRetrySync && <button type="button" onClick={retrySync} className="min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar sincronizar sem perder a foto</button>}
+              {syncMessage && !pontoSyncAllowsSubmission(independentStatus, IS_DEMO) && <p className="break-words">{syncMessage}</p>}
+              {attendanceError && <button type="button" disabled={attendanceBusy} onClick={()=>void sendPoint()} className="min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar sincronizar sem perder a foto</button>}
             </div>}
 
             <div className="flex items-center gap-3 pt-2">

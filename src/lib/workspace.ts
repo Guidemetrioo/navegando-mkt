@@ -105,7 +105,7 @@ export function canonical(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Registro inválido.');
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(value).sort()) {
-    if (['client','employee','employees','event','filmmaker','criadora'].includes(key)) continue;
+    if (['client','employee','employees','event','filmmaker','criadora','thumbnail_url'].includes(key)) continue;
     const entry = (value as Record<string, unknown>)[key];
     if (entry !== undefined) result[key] = stable(entry);
   }
@@ -206,7 +206,7 @@ export function validateChanges(value: unknown): asserts value is Change[] {
     if (row.kind === 'despesas') {
       const d = row.data;
       if (typeof d.valor !== 'number' || !Number.isFinite(d.valor) || d.valor <= 0 || !String(d.descricao || '').trim() || !['pendente','aprovado','reembolsado','recusado'].includes(String(d.status))) throw new Error('Reembolso inválido.');
-      if (!isValidReceipt(d.comprovante_arquivo, row.id, row.expected)) throw new Error('Anexe um comprovante válido (imagem ou PDF).');
+      if (!isValidReceipt(d.comprovante_arquivo, row.id, row.expected) && !(row.expected===0 && d.comprovante_storage_path && typeof d.comprovante_sha256==='string' && /^[a-f0-9]{64}$/.test(d.comprovante_sha256) && typeof d.comprovante_arquivo==='string' && d.comprovante_arquivo.startsWith('private:reembolso-evidencias/'+row.id+'/'))) throw new Error('Anexe um comprovante válido (imagem ou PDF).');
     }
     if (row.kind === 'pontos') {
       const d = row.data;

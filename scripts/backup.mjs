@@ -11,10 +11,11 @@ if(snapshot.error || !snapshot.data?.tables || snapshot.data.schemaVersion!==3)t
 const tables=snapshot.data.tables;
 const manifest=Object.fromEntries(Object.entries(tables).map(([name,rows])=>[name,{count:rows.length,sha256:sha256(Buffer.from(JSON.stringify(rows)))}]));
 const files=[];
-async function collect(prefix=''){
- for(let offset=0;;offset+=100){const result=await client.storage.from('ponto-evidencias').list(prefix,{limit:100,offset,sortBy:{column:'name',order:'asc'}});if(result.error)throw new Error('Falha ao listar os arquivos privados.');for(const entry of result.data){const path=prefix?`${prefix}/${entry.name}`:entry.name;if(!entry.id){await collect(path);continue;}const result=await client.storage.from('ponto-evidencias').download(path);if(result.error)throw new Error('Falha ao copiar evidência.');const bytes=Buffer.from(await result.data.arrayBuffer());files.push({path,base64:bytes.toString('base64'),sha256:sha256(bytes),contentType:result.data.type});}if(result.data.length<100)break;}
+async function collect(bucket,prefix=''){
+ for(let offset=0;;offset+=100){const result=await client.storage.from(bucket).list(prefix,{limit:100,offset,sortBy:{column:'name',order:'asc'}});if(result.error)throw new Error('Falha ao listar os arquivos privados.');for(const entry of result.data){const path=prefix?`${prefix}/${entry.name}`:entry.name;if(!entry.id){await collect(bucket,path);continue;}const result=await client.storage.from(bucket).download(path);if(result.error)throw new Error('Falha ao copiar evidência.');const bytes=Buffer.from(await result.data.arrayBuffer());files.push({bucket,path,base64:bytes.toString('base64'),sha256:sha256(bytes),contentType:result.data.type});}if(result.data.length<100)break;}
 }
-await collect();
+await collect('ponto-evidencias');
+if(tables.agency_records.some(r=>r.kind==='despesas'&&r.data.comprovante_storage_path)||tables.agency_audit.some(r=>r.kind==='despesas'&&(r.before_data?.comprovante_storage_path||r.after_data?.comprovante_storage_path)))await collect('reembolso-evidencias');
 const bundle={version:1,createdAt:new Date().toISOString(),source:url,schemaVersion:3,capturedAt:snapshot.data.capturedAt,manifest,tables,files,scope:'operational-data-and-evidence; excludes auth passwords and provider configuration'};
 // Table reads share one database snapshot; immutable evidence is copied and checked against it.
 const encrypted=encryptBackup(bundle,process.env.BACKUP_ENCRYPTION_KEY);
