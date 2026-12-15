@@ -19,7 +19,7 @@ test('next punch follows all four registrations, including early and late lunch'
  assert.equal(nextPonto(employee,[at('entrada','05:00:00')],new Date('2026-12-04T08:00:00-03:00')),'almoco');
  assert.equal(PONTO_LABELS.retorno_almoco,'Término do almoço');
 });
-test('suggestion isolates employees, local business dates and external restaurants',()=>{
+test('suggestion isolates employees and dates while continuing across restaurants',()=>{
  const now=new Date('2026-12-04T13:00:00-03:00');
  assert.equal(nextPonto(employee,[at('entrada','09:00:00',{employee_id:'other'})],now),'entrada');
  assert.equal(nextPonto(employee,[at('saida','18:00:00',{data_hora:'2026-12-04T01:00:00Z'})],now),'entrada');
@@ -28,8 +28,11 @@ test('suggestion isolates employees, local business dates and external restauran
  assert.equal(nextPonto(field,rows,now,'rest-1'),'almoco');
  assert.equal(nextPonto(field,[...rows,at('almoco','12:00:00',{client_id:'rest-1'})],now,'rest-1'),'retorno_almoco');
  assert.equal(nextPonto(field,[...rows,at('almoco','12:00:00',{client_id:'rest-1'}),at('retorno_almoco','13:00:00',{client_id:'rest-1'})],now,'rest-1'),'saida');
- assert.equal(nextPonto(field,rows,now,'rest-2'),'entrada');
- assert.equal(nextPonto(field,[...rows,at('saida','10:00:00',{client_id:'rest-1'})],now,'rest-1'),null);
+ assert.equal(nextPonto(field,rows,now,'rest-2'),'almoco');
+ assert.equal(nextPonto(field,rows,now,null),'almoco');
+ assert.equal(nextPonto(field,[...rows,at('almoco','12:00:00',{client_id:null})],now,'rest-2'),'retorno_almoco');
+ assert.equal(nextPonto(field,[...rows,at('almoco','12:00:00',{client_id:null}),at('retorno_almoco','13:00:00',{client_id:'rest-2'})],now,null),'saida');
+ assert.equal(nextPonto(field,[...rows,at('saida','10:00:00',{client_id:'rest-1'})],now,'rest-1'),'almoco');
 });
 test('four-punch work duration deducts the actual lunch, rather than one fixed hour',()=>{
  const rows=[at('entrada','09:00:00'),at('almoco','12:00:00'),at('retorno_almoco','13:20:00'),at('saida','18:00:00')];
@@ -61,9 +64,9 @@ test('workspace validation accepts the fourth punch only with valid photo and GP
  assert.throws(()=>validateChanges([{kind:'pontos',id:data.id,expected:0,data:{...data,latitude:undefined}}]));
 });
 
-test('a shift already started with three punches can close without fabricating a historical return',()=>{
+test('legacy records remain intact while the unified suggestion offers any missing type',()=>{
  const rows=[at('entrada','09:00:00',{fluxo_versao:undefined}),at('almoco','12:00:00')];
- assert.equal(nextPonto(employee,rows,new Date('2026-12-04T17:00:00-03:00')),'saida');
+ assert.equal(nextPonto(employee,rows,new Date('2026-12-04T17:00:00-03:00')),'retorno_almoco');
 });
 
 test('a missing punch included manually completes the workday in the hours bank',()=>{

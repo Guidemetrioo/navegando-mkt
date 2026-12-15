@@ -23,7 +23,7 @@ test('closest visit before, between and after visits uses Sao Paulo time',()=>{
 test('canceled, unassigned, unrelated dates, office tasks and invalid times never suggest a restaurant',()=>{
  const list=[event('cancel','14:00','16:00',{status:'cancelado'}),event('other','14:00','16:00',{assigned_employee_ids:['other']}),event('tomorrow','14:00','16:00',{data:'2026-12-11'}),event('edit','14:00','16:00',{tipo:'edicao'}),event('bad','99:00','16:00')];
  assert.equal(suggestedPontoEvent(employee,list,[],at('15:00')),null);
- assert.equal(suggestedPontoEvent({...employee,regime:'interno'},[afternoon],[],at('15:00')),null);
+ assert.equal(suggestedPontoEvent({...employee,regime:'interno'},[afternoon],[],at('15:00')).id,'afternoon');
  assert.equal(suggestedPontoEvent(undefined,[afternoon],[],at('15:00')),null);
 });
 test('completed restaurant is excluded only for that employee and business day',()=>{

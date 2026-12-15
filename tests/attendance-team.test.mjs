@@ -36,16 +36,17 @@ test('all active employees can complete their own four-punch journey in an isola
     const asSelf=async()=>{await db.exec('set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);};
     const commit=async(id,data)=>{const result=await db.query('select public.agency_commit($1::jsonb,$2::uuid) as snapshot',[JSON.stringify([{kind:'pontos',id,expected:0,data:{...data,id}}]),randomUUID()]);return result.rows[0].snapshot;};
     await asSelf();
-    for(const clientId of [null,...(person.regime==='externo'?['attendance-test-client']:[])]){
+    for(const clientId of [null]){
       const localPoints=[];
       const proof={employee_id:person.id,client_id:clientId,fluxo_versao:2,foto_url:`private:ponto-evidencias/${uid}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8};
       await assert.rejects(commit(randomUUID(),{...proof,tipo:'entrada',employee_id:'other-person'}),/pessoal|visualização/);
       await assert.rejects(commit(randomUUID(),{...proof,tipo:'entrada',latitude:undefined}),/Evidências|visualização/);
       for(const tipo of ['entrada','almoco','retorno_almoco','saida']){
        assert.equal(nextPonto(person,localPoints,new Date(),clientId),tipo);
-       const id=randomUUID();const snapshot=await commit(id,{...proof,tipo});
+       const actualClient=['entrada','retorno_almoco'].includes(tipo)?'attendance-test-client':clientId;
+       const id=randomUUID();const snapshot=await commit(id,{...proof,tipo,client_id:actualClient});
        const saved=snapshot.records.find(row=>row.id===id)?.data;assert.equal(saved?.tipo,tipo);localPoints.push(saved);
-       await assert.rejects(commit(randomUUID(),{...proof,tipo}),/registrado hoje/);
+       await assert.rejects(commit(randomUUID(),{...proof,tipo,client_id:actualClient?'': 'attendance-test-client'}),/registrado hoje/);
        audit.cases.push(`${clientId?'restaurante':'sem restaurante'}:${tipo}`);
       }
       assert.equal(nextPonto(person,localPoints,new Date(),clientId),null);

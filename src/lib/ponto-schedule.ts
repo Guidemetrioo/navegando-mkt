@@ -1,10 +1,10 @@
 import type { Employee, EventItem, PontoRegistro } from '@/types/database';
 import { todayInSaoPaulo } from './date-utils';
-import { isInternalEmployee, saoPauloMinutes } from './ponto-flow';
+import { saoPauloMinutes } from './ponto-flow';
 
 /** Rank today's assigned visits by their actual interval, never by array order. */
 export function suggestedPontoEvent(employee: Employee | undefined, events: EventItem[], points: PontoRegistro[], now = new Date()): EventItem | null {
-  if (!employee || isInternalEmployee(employee)) return null;
+  if (!employee) return null;
   const day = todayInSaoPaulo(now);
   const minute = saoPauloMinutes(now.toISOString());
   const todayPoints = points.filter(p => p.employee_id === employee.id && todayInSaoPaulo(new Date(p.data_hora)) === day);

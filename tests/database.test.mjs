@@ -146,10 +146,10 @@ test('database migrations, authorization and atomic commits',async(t)=>{
     const s=await commit([change('pontos','p-real',{employee_id:'usr-victor',client_id:'c-real',tipo:'entrada',foto_url:`private:ponto-evidencias/${actors.film}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,data_hora:'1999-01-01T00:00:00Z',status_localizacao:'fora_do_raio'})]);
     const p=s.records.find(r=>r.id==='p-real');assert(!p.data.data_hora.startsWith('1999'));assert.equal(p.data.status_localizacao,'no_local');
   });
-  await t.test('external attendance without restaurant keeps real GPS and requires entry before exit',async()=>{
+  await t.test('external attendance without restaurant keeps real GPS and duplicate protections',async()=>{
     await as('film');
-    const evidence={employee_id:'usr-victor',client_id:null,event_id:'stale-event',tipo:'entrada',foto_url:`private:ponto-evidencias/${actors.film}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,status_localizacao:'no_local',distancia_metros:0};
-    await assert.rejects(commit([change('pontos','optional-out-before-entry',{...evidence,tipo:'saida'})]),/entrada/);
+    const evidence={employee_id:'usr-victor',client_id:null,event_id:'stale-event',tipo:'almoco',foto_url:`private:ponto-evidencias/${actors.film}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,status_localizacao:'no_local',distancia_metros:0};
+    assert((await snapshot()).records.some(r=>r.id==='p-real'&&r.data.tipo==='entrada'&&r.data.client_id==='c-real'),'a confirmed entry already exists at another location');
     const saved=await commit([change('pontos','optional-entry',evidence)]);
     const row=saved.records.find(r=>r.id==='optional-entry').data;
     assert.equal(row.client_id,null);assert.equal(row.event_id,null);
@@ -181,12 +181,19 @@ test('database migrations, authorization and atomic commits',async(t)=>{
         assert.equal(point.latitude,evidence.latitude);assert.equal(point.client_id,'no-coords');
       }
       await assert.rejects(commit([change('pontos',`${employee}-duplicate`,{...evidence,tipo:'saida'})]),/registrado hoje/);
-      const far=await commit([change('pontos',`${employee}-valid-coordinates`,{...evidence,client_id:'c-real',tipo:'entrada',latitude:-23.65})]);
+      const asFreshCoordinateActor=async suffix=>{
+        await db.exec('reset role');const freshUid=randomUUID(),freshId=employee+'-'+suffix;
+        await db.query('insert into auth.users(id) values($1)',[freshUid]);await db.query("insert into public.agency_members(employee_id,user_id,role,active,employee) values($1,$2,'filmmaker',true,$3)",[freshId,freshUid,JSON.stringify({id:freshId,nome:'Fixture',regime:'externo'})]);
+        await db.query("insert into storage.objects(bucket_id,name) values('ponto-evidencias',$1)",[freshUid+'/proof.jpg']);await db.query("select set_config('request.jwt.claim.sub',$1,false)",[freshUid]);await db.exec('set role authenticated');return {...evidence,employee_id:freshId,foto_url:`private:ponto-evidencias/${freshUid}/proof.jpg`};
+      };
+      const farProof=await asFreshCoordinateActor('far');
+      const far=await commit([change('pontos',`${employee}-valid-coordinates`,{...farProof,client_id:'c-real',tipo:'entrada',latitude:-23.65})]);
       const measured=far.records.find(r=>r.id===`${employee}-valid-coordinates`).data;
       assert.equal(measured.status_localizacao,'fora_do_raio');assert(measured.distancia_metros>10000);
 
       for(const client_id of ['invalid-coords','outside-coords']) {
-        const result=await commit([change('pontos',`${employee}-${client_id}`,{...evidence,client_id,tipo:'entrada'})]);
+        const freshProof=await asFreshCoordinateActor(client_id);
+        const result=await commit([change('pontos',`${employee}-${client_id}`,{...freshProof,client_id,tipo:'entrada'})]);
         assert.equal(result.records.find(r=>r.id===`${employee}-${client_id}`).data.status_localizacao,'manual');
       }
     }
@@ -197,24 +204,24 @@ test('database migrations, authorization and atomic commits',async(t)=>{
   await t.test('internal routine requires entry, lunch departure, lunch return and exit without duplicates',async()=>{
     await db.exec('reset role');await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['ponto-evidencias',`${actors.internal}/proof.jpg`]);await as('internal');
     const evidence={employee_id:'usr-carol',tipo:'saida',foto_url:`private:ponto-evidencias/${actors.internal}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8};
-    await assert.rejects(commit([change('pontos','out-before-entry',evidence)]),/entrada/);
+    await commit([change('pontos','out-before-entry',evidence)]);
     await commit([change('pontos','internal-entry',{...evidence,tipo:'entrada'})]);
-    await assert.rejects(commit([change('pontos','out-before-lunch',evidence)]),/intervalo/);
+    await assert.rejects(commit([change('pontos','out-before-lunch',evidence)]),/registrado hoje/);
     await commit([change('pontos','internal-lunch',{...evidence,tipo:'almoco'})]);
-    await assert.rejects(commit([change('pontos','out-before-return',evidence)]),/volta do almoço/);
+    await assert.rejects(commit([change('pontos','out-before-return',evidence)]),/registrado hoje/);
     await commit([change('pontos','internal-return',{...evidence,tipo:'retorno_almoco'})]);
     await assert.rejects(commit([change('pontos','duplicate-return',{...evidence,tipo:'retorno_almoco'})]),/registrado hoje/);
-    await commit([change('pontos','internal-out',evidence)]);
+    await assert.rejects(commit([change('pontos','internal-out',evidence)]),/registrado hoje/);
     await assert.rejects(commit([change('pontos','duplicate-out',evidence)]),/registrado hoje/);
   });
-  await t.test('external filmmakers and models can register lunch departure and return per restaurant',async()=>{
+  await t.test('filmmakers and models use the same missing-stage and daily duplicate rules',async()=>{
     await db.exec('reset role');await db.query('insert into storage.objects(bucket_id,name) values($1,$2)',['ponto-evidencias',`${actors.model}/lunch.jpg`]);await as('model');
     const evidence={employee_id:'usr-isa',client_id:'c-real',foto_url:`private:ponto-evidencias/${actors.model}/lunch.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8};
     await commit([change('pontos','ext-entry',{...evidence,tipo:'entrada',origem:'ajuste_manual',ajustes:[{autor_nome:'Forged',motivo:'Forged'}]})]);
     const recorded=(await snapshot()).records.find(r=>r.id==='ext-entry');assert.equal(recorded.data.ajustes,undefined);assert.equal(recorded.data.origem,undefined);
-    await assert.rejects(commit([change('pontos','ext-return-before-lunch',{...evidence,tipo:'retorno_almoco'})]),/início do almoço/);
+    await commit([change('pontos','ext-return-before-lunch',{...evidence,tipo:'retorno_almoco'})]);
     await commit([change('pontos','ext-lunch',{...evidence,tipo:'almoco'})]);
-    await commit([change('pontos','ext-return',{...evidence,tipo:'retorno_almoco'})]);
+    await assert.rejects(commit([change('pontos','ext-return',{...evidence,tipo:'retorno_almoco'})]),/registrado hoje/);
     await commit([change('pontos','ext-out',{...evidence,tipo:'saida'})]);
   });
   await t.test('reimbursement and its finance entry are centrally visible with staff isolation',async()=>{

@@ -15,23 +15,22 @@ export function isInternalEmployee(employee: Employee | undefined): boolean {
   return !['filmmaker', 'modelo', 'criadora'].includes(employee.funcao || '');
 }
 
+/** Every type can be recorded once per local day, independent of other punches. */
+export function availablePontoTypes(employeeId:string,pontos:PontoRegistro[],now=new Date()):PontoTipo[]{
+ const day=todayInSaoPaulo(now);
+ const recorded=new Set(pontos.filter(p=>p.employee_id===employeeId && todayInSaoPaulo(new Date(p.data_hora))===day).map(p=>p.tipo));
+ return INTERNAL_PONTO_SEQUENCE.filter(type=>!recorded.has(type));
+}
+
 /** Recorded sequence takes precedence over the clock, including late arrivals. */
 export function nextPonto(
   employee: Employee | undefined, pontos: PontoRegistro[],
-  now = new Date(), clientId: string | null = null,
+  now = new Date(), _clientId: string | null = null,
 ): PontoTipo | null {
+  // Keep the argument for existing callers; location no longer scopes the sequence.
+  void _clientId;
   if (!employee) return null;
-  const internal = isInternalEmployee(employee);
-  const day = todayInSaoPaulo(now);
-  const records = pontos.filter(p => p.employee_id === employee.id &&
-    todayInSaoPaulo(new Date(p.data_hora)) === day &&
-    (internal || (p.client_id || null) === (clientId || null)));
-  if (records.some(p => p.tipo === 'saida')) return null;
-  const entry = records.find(p => p.tipo === 'entrada');
-  // Do not invent a missing lunch return for a shift started before deployment.
-  const legacyShift = internal && entry && entry.fluxo_versao !== 2 && !records.some(p => p.tipo === 'retorno_almoco');
-  const sequence = legacyShift ? ['entrada', 'almoco', 'saida'] as PontoTipo[] : INTERNAL_PONTO_SEQUENCE;
-  return sequence.find(tipo => !records.some(p => p.tipo === tipo)) || null;
+  return availablePontoTypes(employee.id,pontos,now)[0] || null;
 }
 
 export function saoPauloMinutes(value: string): number {
