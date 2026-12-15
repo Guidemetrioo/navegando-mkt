@@ -1,4 +1,4 @@
-export const WORKSPACE_VIEWS = ['home','dashboard','mes','semana','escala','minha-agenda','ponto','banco-horas','relatorios','arquivos','clientes','briefing','reembolsos','feedback','metricas-reels','mural-ugc','backups','financeiro','whatsapp'] as const;
+export const WORKSPACE_VIEWS = ['home','dashboard','mes','semana','escala','minha-agenda','ponto','banco-horas','relatorios','arquivos','clientes','briefing','controle-edicao','reembolsos','feedback','metricas-reels','mural-ugc','backups','financeiro','whatsapp'] as const;
 export type WorkspaceView = typeof WORKSPACE_VIEWS[number];
 const KEY = 'navegandoNavigation';
 type Entry = { owner: string; views: WorkspaceView[] };

@@ -11,6 +11,7 @@ import { DesignSelector } from '@/components/design/DesignSelector';
 import { AgendaProvider, useAgenda } from '@/context/AgendaContext';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { NavegandoLogo } from '@/components/brand/NavegandoLogo';
+const EditingControlView = dynamic(() => import('@/components/editing/EditingControlView').then(module=>module.EditingControlView),{loading:()=> <p className="p-5 text-sm">Carregando controle de edição…</p>});
 const ExecutiveDashboardView = dynamic(() => import('@/components/dashboard/ExecutiveDashboardView').then(module => module.ExecutiveDashboardView), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
 const EmployeeWelcomeDashboard = dynamic(() => import('@/components/dashboard/ControlCenterDashboard').then(module => module.ControlCenterDashboard), { loading: () => <p role="status" className="p-5 text-sm text-[var(--ui-muted)]">Carregando tela…</p> });
 import { LoginCheckInView } from '@/components/auth/LoginCheckInView';
@@ -191,6 +192,7 @@ function AgendaMainContent() {
               {currentView === 'feedback' && 'Feedback'}
               {currentView === 'clientes' && 'Restaurantes'}
               {currentView === 'metricas-reels' && 'Análise de Conteúdo'}
+              {currentView === 'controle-edicao' && 'Controle de edição'}
               {currentView === 'financeiro' && 'Controle Financeiro'}
               {currentView === 'whatsapp' && 'Automação WhatsApp D-1'}
               {currentView === 'backups' && 'Segurança & Backup'}
@@ -410,10 +412,11 @@ function AgendaMainContent() {
             {currentView === 'banco-horas' && <BancoDeHorasView />}
             {currentView === 'relatorios' && <ProductionReportsView />}
             {currentView === 'briefing' && <BriefingView />}
+            {currentView === 'controle-edicao' && canUserAccessView(currentMember?.funcao, currentView, loggedEmployeeId) && <EditingControlView />}
             {currentView === 'reembolsos' && <ReembolsosView />}
             {currentView === 'feedback' && <FeedbackView />}
             {currentView === 'clientes' && <ClientsView />}
-            {currentView === 'metricas-reels' && <ContentAnalyticsView />}
+            {currentView === 'metricas-reels' && canUserAccessView(currentMember?.funcao, currentView, loggedEmployeeId) && <ContentAnalyticsView />}
             {currentView === 'backups' && <BackupSafetyView />}
             {currentView === 'financeiro' && <FinancialControlView />}
             {currentView === 'whatsapp' && <WhatsAppAutomationView />}

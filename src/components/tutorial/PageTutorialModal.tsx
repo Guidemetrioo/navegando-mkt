@@ -33,6 +33,7 @@ export interface PageTutorialData {
 }
 
 export const PAGE_TUTORIALS: Record<AgendaView, PageTutorialData> = {
+ 'controle-edicao': {view:'controle-edicao',title:'Controle de edição',subtitle:'Demanda, distribuição e entregas',category:'Produção',purpose:'Acompanhar os vídeos das gravações do mês.',installedFunctions:['Distribuição por editor','Prazos e progresso','Histórico de alterações'],agencyBenefits:['Visibilidade da demanda'],howToFeedSteps:[{stepTitle:'Distribuir e acompanhar',description:'Guilherme Guimarães define o responsável, o prazo e o status. A equipe consulta o progresso.'}],exampleTitle:'Vídeo em edição',exampleSubtitle:'Controle por gravação',exampleBadge:'Equipe de edição',exampleFields:[{label:'Responsável',value:'Mateus Maiellaro'}]},
   'banco-horas': {
     view: 'banco-horas',
     title: 'Banco de Horas (Meta 42h Semanais & Locomoção)',

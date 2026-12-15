@@ -171,3 +171,7 @@ test('models and filmmakers cannot open time bank, while internal staff and mana
  for(const role of ['modelo','criadora','filmmaker']) {assert.equal(mayAccess(role,'banco-horas'),false);assert.equal(mayAccess(role,'ponto'),true);}
  for(const role of ['interno','gerente','dono'])assert.equal(mayAccess(role,'banco-horas'),true);
 });
+
+test('content analysis test feature stays hidden for all roles and named viewers',()=>{const {canUserAccessView}=require('../src/lib/auth-users.ts');for(const role of ['dono','gerente','filmmaker','modelo','criadora','interno'])for(const id of ['usr-alexandre','usr-guilherme','usr-lucas','usr-bruna-financeiro','usr-other'])assert.equal(canUserAccessView(role,'metricas-reels',id),false);});
+
+test('editing category is exclusive to the three actual editing identities',()=>{for(const id of ['usr-guilherme-guimaraes','usr-matheus-malheiro','usr-carol'])assert.equal(mayAccess('interno','controle-edicao',id),true);for(const id of ['usr-guilherme','usr-alexandre','usr-larissa','usr-gustavo','usr-mi'])for(const role of ['gerente','dono','modelo','interno'])assert.equal(mayAccess(role,'controle-edicao',id),false);});

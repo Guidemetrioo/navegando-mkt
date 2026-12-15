@@ -44,11 +44,14 @@ export function PontoAdjustmentsPanel({canEdit}:{canEdit:boolean}) {
  return <section className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 space-y-3" aria-label="Ajustes de ponto">
   <div className="flex flex-wrap items-center justify-between gap-2">
    <button type="button" aria-expanded={open} onClick={()=>{setOpen(!open || !historyOnly);setManual(false);setHistoryOnly(true);setPage(0);}} className="min-h-11 text-sm font-semibold text-[var(--ui-accent)]">Pontos alterados</button>
+   <div className="flex flex-wrap items-center gap-2">
+   <button type="button" aria-label={open?'Minimizar ajustes de ponto':'Expandir ajustes de ponto'} aria-expanded={open} onClick={()=>setOpen(value=>!value)} className="min-h-11 px-3 text-xs text-[var(--ui-muted)] hover:text-[var(--ui-accent)]">{open?'Minimizar':'Expandir'}</button>
    {canEdit&&<div className="grid grid-cols-3 gap-2">
     <button type="button" onClick={()=>{setOpen(true);setManual(true);setHistoryOnly(false);setDeleteMode(false);requestId.current=crypto.randomUUID();}} className="min-h-11 px-3 text-sm text-[var(--ui-accent)]">Incluir</button>
     <button type="button" aria-label="Ajustar pontos da equipe" onClick={()=>{setOpen(true);setManual(false);setHistoryOnly(false);setDeleteMode(false);setPage(0);}} className="min-h-11 px-3 text-sm text-[var(--ui-accent)]">Ajustar</button>
     <button type="button" aria-label="Apagar pontos da equipe" onClick={()=>{setOpen(true);setManual(false);setHistoryOnly(false);setDeleteMode(true);setPage(0);}} className="min-h-11 px-3 text-sm text-rose-400">Apagar</button>
    </div>}
+   </div>
   </div>
   {open&&<>
    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{historyOnly?'Histórico de alterações':'Pontos da equipe'}</h2></div>

@@ -287,6 +287,8 @@ export function verifyCredentials(loginInput: string,passwordInput: string): {va
  * - Internos: Meu Painel, Ponto CLT e Agenda
  */
 export function canUserAccessView(funcao: TeamRole | undefined, viewId: string, employeeId?: string | null): boolean {
+  // Test feature stays hidden for every profile, including direct navigation.
+  if (viewId === 'metricas-reels') return false;
   return mayAccess(funcao, viewId, employeeId);
 }
 

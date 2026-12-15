@@ -67,6 +67,7 @@ export type AgendaView =
   | 'briefing'
   | 'reembolsos'
   | 'feedback'
+  | 'controle-edicao'
   | 'metricas-reels'
   | 'mural-ugc'
   | 'backups'

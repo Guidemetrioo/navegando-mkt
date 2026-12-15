@@ -4,7 +4,7 @@ import { todayInSaoPaulo } from '@/lib/date-utils';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAgenda, AgendaView } from '@/context/AgendaContext';
-import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Clock, LogOut, MessageSquarePlus, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, Calendar, Users, UserCheck, MapPin, Building, ShieldCheck, Plus, Camera, Home, FileText, ClipboardList, Receipt, DollarSign, Clock, LogOut, MessageSquarePlus } from 'lucide-react';
 import { canUserAccessView } from '@/lib/auth-users';
 import { NavegandoLogo } from '../brand/NavegandoLogo';
 
@@ -117,6 +117,7 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
           badge: '3 Campos',
           badgeColor: 'bg-emerald-500/20 text-emerald-400',
         },
+        {id: 'controle-edicao',label: 'Controle de edição',icon: ClipboardList},
         {
           id: 'feedback',
           label: 'Feedback',
@@ -131,11 +132,6 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
           id: 'clientes',
           label: 'Restaurantes',
           icon: Building,
-        },
-        {
-          id: 'metricas-reels',
-          label: 'Análise de Conteúdo',
-          icon: BarChart3,
         },
       ],
     },
@@ -170,8 +166,8 @@ export function AppSidebar({ isMobileOpen = false, onCloseMobile }: AppSidebarPr
 
   const orderedGroups: { groupTitle: string; ids: AgendaView[] }[] = [
     { groupTitle: 'Visão geral', ids: ['home', 'dashboard'] },
-    { groupTitle: 'Produção', ids: ['mes', 'escala', 'minha-agenda', 'ponto', 'banco-horas', 'relatorios', 'briefing'] },
-    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'metricas-reels', 'financeiro', 'clientes'] },
+    { groupTitle: 'Produção', ids: ['mes', 'escala', 'minha-agenda', 'ponto', 'banco-horas', 'relatorios', 'briefing', 'controle-edicao'] },
+    { groupTitle: 'Gestão', ids: ['reembolsos', 'feedback', 'financeiro', 'clientes'] },
     { groupTitle: 'Sistema', ids: ['backups'] },
   ];
   const controlGroups: NavGroup[] = orderedGroups.map(group => ({
