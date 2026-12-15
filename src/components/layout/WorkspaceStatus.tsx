@@ -3,7 +3,7 @@ import { useAgenda } from '@/context/AgendaContext';
 import { IS_DEMO } from '@/lib/app-mode';
 
 export function WorkspaceStatus() {
-  const { syncStatus, syncMessage, retrySync, exportPendingDraft, reloadWorkspace, isDataSaved } = useAgenda();
+  const { savedDraftsCount, syncStatus, syncMessage, retrySync, exportPendingDraft, reloadWorkspace, isDataSaved } = useAgenda();
   
   if (IS_DEMO) {
     if (!isDataSaved) {
@@ -25,7 +25,7 @@ export function WorkspaceStatus() {
       </div>
     </details>
   );
-  if (syncStatus === 'saved') return null;
+  if (syncStatus === 'saved') return savedDraftsCount>0 ? <details className="px-4 py-1 text-right text-xs text-[var(--ui-muted)]"><summary className="cursor-pointer inline-block py-2">Rascunhos salvos ({savedDraftsCount})</summary><button type="button" className="underline min-h-11" onClick={exportPendingDraft}>Baixar cópia dos rascunhos</button></details> : null;
   const blocked = ['error', 'conflict', 'recovery'].includes(syncStatus);
   return (
     <div role={blocked ? 'alert' : 'status'} className="flex flex-wrap items-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-400">

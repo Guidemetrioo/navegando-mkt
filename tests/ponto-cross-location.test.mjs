@@ -48,5 +48,21 @@ test('cross-location punches retain day, identity, evidence, duplicate and audit
      await assert.rejects(commit(type,'fixture-b',own),/registrado hoje/);await assert.rejects(commit(type,null,own),/registrado hoje/);
    }
  }
+ // Audited event removal must preserve attendance linked to the event.
+ await db.exec('reset role');const manager=randomUUID();await db.query('insert into auth.users values($1)',[manager]);
+ await db.query("insert into public.agency_members(employee_id,user_id,role,employee) values('fixture-manager',$1,'gerente',$2)",[manager,JSON.stringify({id:'fixture-manager',nome:'Gestao'})]);
+ const event={id:'linked-event',client_id:'fixture-a',tipo:'gravacao',status:'agendado',data:'2026-12-17',hora_inicio:'14:30',hora_fim:'15:30',assigned_employee_ids:[]};
+ const linked={id:'linked-proof',employee_id:'fixture-model',event_id:event.id,tipo:'entrada',data_hora:'2026-12-15T11:00:00Z'};
+ await db.query("insert into public.agency_records(kind,id,data) values('events',$1,$2),('pontos',$3,$4)",[event.id,JSON.stringify(event),linked.id,JSON.stringify(linked)]);
+ await db.query("insert into storage.objects(bucket_id,name) values('ponto-evidencias',$1)",[manager+'/proof.jpg']);
+ await db.exec('set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[manager]);
+ const missing=await commit('entrada','no-longer-existing-client',{employee_id:'fixture-manager',foto_url:'private:ponto-evidencias/'+manager+'/proof.jpg'});const missingRow=missing.rows[0].snapshot.records.find(r=>r.data.employee_id==='fixture-manager'&&r.kind==='pontos');assert.equal(missingRow.data.client_id,null);assert.equal(missingRow.data.event_id,null);
+ const deletion=JSON.stringify([{kind:'events',id:event.id,expected:1,data:null}]),request=randomUUID();
+ const deleted=await db.query('select public.agency_commit($1,$2) as snapshot',[deletion,request]);assert(!deleted.rows[0].snapshot.records.some(r=>r.kind==='events'&&r.id===event.id));
+ await db.query('select public.agency_commit($1,$2)',[deletion,request]);
+ await db.exec('reset role');assert.deepEqual((await db.query("select data from public.agency_records where kind='pontos' and id=$1",[linked.id])).rows[0].data,linked);
+ assert.ok((await db.query("select deleted_at from public.agency_records where kind='events' and id=$1",[event.id])).rows[0].deleted_at);
+ assert.equal((await db.query("select count(*)::int n from public.agency_audit where kind='events' and record_id=$1 and action='delete'",[event.id])).rows[0].n,1);
+ await db.exec(await readFile(new URL('../supabase/migrations/034_optional_attendance_attribution_and_event_delete.sql',import.meta.url),'utf8'));
  }finally{await db.close();}
 });

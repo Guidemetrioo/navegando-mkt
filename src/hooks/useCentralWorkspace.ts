@@ -6,7 +6,7 @@ import { createSyncRetry, isTransientSyncStatus } from '@/lib/sync-retry';
 import { IS_DEMO, HAS_CLOUD_CONFIG } from '@/lib/app-mode';
 import { createClient } from '@/lib/supabase/client';
 import { validateCloudSnapshot, cloudSnapshotChanged, cloudEvidenceChanged, diffWorkspace, emptyWorkspace, mergeWorkspace, workspaceFrom } from '@/lib/workspace';
-import { readPendingDrafts, archivePendingDrafts, makePendingDraft } from '@/lib/pending-drafts';
+import { readPendingDrafts, archivePendingDrafts, makePendingDraft, resumableDraft } from '@/lib/pending-drafts';
 import type { Change, CloudSnapshot, Member, Workspace } from '@/lib/workspace';
 
 export type SyncStatus = 'loading' | 'saved' | 'pending' | 'error' | 'conflict' | 'recovery' | 'signed-out' | 'setup';
@@ -19,6 +19,8 @@ function download(value: unknown, name: string) {
 export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, member: Member | null) => void) {
   const [status,setStatus] = useState<SyncStatus>(IS_DEMO ? 'saved' : HAS_CLOUD_CONFIG ? 'loading' : 'setup');
   const [message,setMessage] = useState('');
+  const [savedDraftsCount,setSavedDraftsCount]=useState(0);
+  const restoredSource=useRef<{key:string;raw:string}|null>(null);
   const [tick,setTick] = useState(0);
   const draftSlot = useRef('');
   const base = useRef<CloudSnapshot|null>(null);
@@ -84,18 +86,31 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       if(previous && !sameUser) {saveDraft();pending.current=null;recovery.current=null;}
       const remoteChanged=cloudSnapshotChanged(previous,snapshot);
       const evidenceChanged=cloudEvidenceChanged(previous,snapshot);
+      const localDuringLoad=latest.current;
       base.current=snapshot;
-      const next=sameUser ? mergeWorkspace(observed,latest.current,remote) : remote;
-      const pendingChanges=diffWorkspace(snapshot,next).length;
+      let next=sameUser ? mergeWorkspace(observed,latest.current,remote) : remote;
+      let pendingChanges=diffWorkspace(snapshot,next).length;
       latest.current=next;
       if (remoteChanged || evidenceChanged || pendingChanges>0) {
         apply(next,snapshot.member);
       }
       if (!sameUser) {
-        try { const drafts=readPendingDrafts(localStorage,snapshot.member.user_id); recovery.current=drafts.length ? JSON.stringify({drafts}) : null; } catch { /* No browser cache available. */ }
-        if (recovery.current) { paused.current=true; setStatus('recovery'); setMessage('Há um rascunho de uma sessão anterior. Baixe-o antes de recarregar a base.'); return; }
+        try {
+          const drafts=readPendingDrafts(localStorage,snapshot.member.user_id);
+          recovery.current=drafts.length?JSON.stringify({drafts}):null;setSavedDraftsCount(drafts.length);
+          const restored=resumableDraft(snapshot,drafts);
+          if(restored){
+            restoredSource.current=drafts.find(d=>d.key===restored.key)||null;
+            const prefix=`navegando-pending:${snapshot.member.user_id}:`;
+            draftSlot.current=restored.key.startsWith(prefix)?restored.key.slice(prefix.length):crypto.randomUUID();
+            next=mergeWorkspace(observed,localDuringLoad,restored.workspace);
+            pending.current=restored.request;
+            latest.current=next;apply(next,snapshot.member);
+            pendingChanges=diffWorkspace(snapshot,next).length;
+          }
+        } catch { /* Stored drafts remain available; never freeze the workspace because of local storage. */ }
       }
-      setStatus(pendingChanges ? 'pending' : 'saved'); setMessage(''); if(remoteChanged || pendingChanges>0) setTick(t=>t+1);
+      setStatus(pendingChanges || pending.current ? 'pending' : 'saved'); setMessage(''); if(remoteChanged || pendingChanges>0 || pending.current) setTick(t=>t+1);
     } catch (error) {
       if (version===epoch.current) {
         transientFailure.current=retryable;
@@ -153,6 +168,10 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
       setStatus(remaining ? 'pending' : 'saved'); setMessage('');
       if (!remaining) { const key=draftKey(); if (key) try {localStorage.removeItem(key);} catch { /* The server has confirmed the commit. */ } }
       else saveDraft();
+      if(!remaining){try{
+        const source=restoredSource.current;if(source&&localStorage.getItem(source.key)===source.raw)localStorage.removeItem(source.key);
+        restoredSource.current=null;const drafts=readPendingDrafts(localStorage,snapshot.member.user_id);recovery.current=drafts.length?JSON.stringify({drafts}):null;setSavedDraftsCount(drafts.length);
+      }catch{/* Successful server confirmation is not undone by browser cleanup. */}}
       setTick(t=>t+1);
     } catch (error) {
       if (version===epoch.current) {
@@ -196,7 +215,7 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
   useEffect(()=>{
     if (IS_DEMO || !base.current) return;
     const changes=diffWorkspace(base.current,data);
-    if (!changes.length) return;
+    if (!changes.length && !pending.current) return;
     saveDraft();
     if (paused.current) return;
     setStatus('pending');
@@ -219,5 +238,5 @@ export function useCentralWorkspace(data: Workspace, apply: (data: Workspace, me
     if (base.current) {latest.current=workspaceFrom(base.current); apply(latest.current,base.current.member);}
     void load();
   };
-  return {status,message,refresh:load,retry,exportDraft,reload};
+  return {status,message,savedDraftsCount,refresh:load,retry,exportDraft,reload};
 }

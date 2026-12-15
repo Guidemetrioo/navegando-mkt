@@ -117,6 +117,7 @@ interface AgendaContextType {
   isDataSaved: boolean;
   syncStatus: SyncStatus;
   syncMessage: string;
+  savedDraftsCount: number;
   retrySync: () => void;
   exportPendingDraft: () => void;
   reloadWorkspace: () => void;
@@ -1208,7 +1209,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const deleteEvent = useCallback(
     (id: string) => {
       setEvents((prev) => prev.filter((e) => e.id !== id));
-      toast('Gravação removida da agenda.', 'info');
+      toast(IS_DEMO?'Gravação removida da agenda.':'Exclusão solicitada. Aguardando confirmação da base central.', 'info');
       closeEventModal();
     },
     [closeEventModal, toast]
@@ -1764,6 +1765,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         isDataSaved: IS_DEMO ? isDataSaved : cloud.status === 'saved',
         syncStatus: cloud.status,
         syncMessage: cloud.message,
+        savedDraftsCount: cloud.savedDraftsCount,
         retrySync: cloud.retry,
         exportPendingDraft: cloud.exportDraft,
         reloadWorkspace: cloud.reload,

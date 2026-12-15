@@ -10,7 +10,6 @@ import {
   readJson,
   requireMember,
   requireActiveIdentity,
-  requireIdentity,
   signEvidence,
 } from '@/lib/server/workspace-api';
 import { scopeSnapshotForMember, validateChanges } from '@/lib/workspace';
@@ -129,7 +128,7 @@ export async function commitWorkspace(request: Request, attendanceOnly = false) 
         throw new ApiError(503, 'A foto não foi armazenada. O ponto ainda não foi confirmado.');
       row.data.foto_url = `private:ponto-evidencias/${path}`;
       row.data.photo_storage_path = path;
-      const address = await reverseStreet(Number(row.data.latitude), Number(row.data.longitude));
+      const address = attendanceOnly ? null : await reverseStreet(Number(row.data.latitude), Number(row.data.longitude));
       delete row.data.rua;
       delete row.data.endereco;
       delete row.data.endereco_fonte;

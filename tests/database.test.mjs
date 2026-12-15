@@ -173,7 +173,6 @@ test('database migrations, authorization and atomic commits',async(t)=>{
       const evidence={employee_id:employee,client_id:'no-coords',foto_url:`private:ponto-evidencias/${uid}/proof.jpg`,latitude:-23.55,longitude:-46.63,precisao_metros:8,distancia_metros:0,status_localizacao:'no_local'};
       await assert.rejects(commit([change('pontos',`${employee}-no-gps`,{...evidence,tipo:'entrada',latitude:undefined})]),/Evidências/);
       await assert.rejects(commit([change('pontos',`${employee}-no-photo`,{...evidence,tipo:'entrada',foto_url:''})]));
-      await assert.rejects(commit([change('pontos',`${employee}-unknown`,{...evidence,tipo:'entrada',client_id:'missing-client'})]),/não encontrado/);
       for(const tipo of ['entrada','almoco','retorno_almoco','saida']) {
         const result=await commit([change('pontos',`${employee}-${tipo}`,{...evidence,tipo})]);
         const point=result.records.find(r=>r.id===`${employee}-${tipo}`).data;
@@ -186,6 +185,9 @@ test('database migrations, authorization and atomic commits',async(t)=>{
         await db.query('insert into auth.users(id) values($1)',[freshUid]);await db.query("insert into public.agency_members(employee_id,user_id,role,active,employee) values($1,$2,'filmmaker',true,$3)",[freshId,freshUid,JSON.stringify({id:freshId,nome:'Fixture',regime:'externo'})]);
         await db.query("insert into storage.objects(bucket_id,name) values('ponto-evidencias',$1)",[freshUid+'/proof.jpg']);await db.query("select set_config('request.jwt.claim.sub',$1,false)",[freshUid]);await db.exec('set role authenticated');return {...evidence,employee_id:freshId,foto_url:`private:ponto-evidencias/${freshUid}/proof.jpg`};
       };
+      const unknownProof=await asFreshCoordinateActor('unknown');
+      const unlinked=await commit([change('pontos',`${employee}-unknown`,{...unknownProof,tipo:'entrada',client_id:'missing-client'})]);
+      const unlinkedPoint=unlinked.records.find(r=>r.id===`${employee}-unknown`).data;assert.equal(unlinkedPoint.client_id,null);assert.equal(unlinkedPoint.status_localizacao,'manual');assert.equal(unlinkedPoint.latitude,unknownProof.latitude);
       const farProof=await asFreshCoordinateActor('far');
       const far=await commit([change('pontos',`${employee}-valid-coordinates`,{...farProof,client_id:'c-real',tipo:'entrada',latitude:-23.65})]);
       const measured=far.records.find(r=>r.id===`${employee}-valid-coordinates`).data;
