@@ -82,6 +82,7 @@ export function PontoModal() {
   const attendanceLock=useRef(false);
   const attendanceRequest=useRef<{point:PontoRegistro;requestId:string}|null>(null);
   const isConfirmed=Boolean(!IS_DEMO && submittedPonto?.photo_storage_path);
+  const oldPendingAttempt=Boolean(submittedPonto && !isConfirmed && isOldAttendanceDraft({point:submittedPonto,requestId:''}));
   const independentStatus=IS_DEMO?syncStatus:independentAttendanceStatus(syncStatus);
   const sendPoint=async()=>{
     const request=attendanceRequest.current;if(!request||attendanceLock.current)return;
@@ -289,6 +290,8 @@ export function PontoModal() {
       setManualTipo(pontoModalConfig?.tipo || null);
       submittedRef.current = false;
       setSubmittedPonto(null);
+      attendanceRequest.current=null;
+      setAttendanceError('');setAttendanceStatus(null);setDraftNotice('');
       setPhotoDataUrl(null);
       setObservacao('');
       setAtestadoArquivo('');
@@ -453,7 +456,13 @@ export function PontoModal() {
     const sameDay=!isOldAttendanceDraft(draft);
     setPhotoDataUrl(sameDay&&draft.point.foto_url.startsWith('data:')?draft.point.foto_url:null);
     attendanceRequest.current=null;submittedRef.current=false;setSubmittedPonto(null);setAttendanceError('');setAttendanceStatus(null);setManualTipo(null);
-    if(!sameDay)void startCamera();requestGeolocation();
+    if(!sameDay){
+      const scheduled=suggestedPontoEvent(employees.find(e=>e.id===loggedEmployeeId),eventsRef.current,pontos,new Date());
+      setClientId(scheduled?.client_id || '');setEventId(scheduled?.id || null);
+      setObservacao('');setAtestadoArquivo('');setAtestadoNome('');
+      void startCamera();
+    }
+    requestGeolocation();
   };
   const downloadPreservedAttempts=()=>{
     try{
@@ -525,9 +534,10 @@ export function PontoModal() {
             </div>
 
             {!IS_DEMO && !isConfirmed && <div role="status" className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              {oldPendingAttempt && <p className="mb-2 font-bold">Esta tentativa é de um dia anterior. Ela será preservada para conferência, sem impedir os pontos de hoje.</p>}
               <p>{attendanceError || 'Confirmando seu ponto diretamente na base central. Não repita a batida.'}</p>
-              {attendanceError && <button type="button" disabled={attendanceBusy} onClick={()=>void sendPoint()} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar confirmar o mesmo registro</button>}
-              {attendanceError && (isOldAttendanceDraft({point:submittedPonto,requestId:''}) || [400,409,422].includes(attendanceStatus||0)) && <button type="button" onClick={startNewAttempt} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Preservar tentativa e fazer uma nova batida</button>}
+              {attendanceError && !oldPendingAttempt && <button type="button" disabled={attendanceBusy} onClick={()=>void sendPoint()} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">Tentar confirmar o mesmo registro</button>}
+              {(oldPendingAttempt || attendanceError && [400,409,422].includes(attendanceStatus||0)) && <button type="button" disabled={attendanceBusy} onClick={startNewAttempt} className="mt-2 min-h-11 rounded-lg border border-amber-400/40 px-3 font-bold">{oldPendingAttempt ? 'Preservar tentativa e registrar ponto de hoje' : 'Preservar tentativa e fazer uma nova batida'}</button>}
             </div>}
 
             {/* Cartão Comprovante */}
