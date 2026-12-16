@@ -1,18 +1,19 @@
 "use client";
 import {useEffect,useState} from 'react';
 import {useAgenda} from '@/context/AgendaContext';
-import {EDITORS,EDITING_LEADER_ID,EDITING_STATUS,isEditingTeam,editingProgress,type EditingRow,type EditingBoard} from '@/lib/editing-control';
+import {EDITORS,EDITING_LEADER_ID,EDITING_STATUS,canViewEditing,editingProgress,type EditingRow,type EditingBoard} from '@/lib/editing-control';
 type Audit={id:number;title:string;restaurant:string;created_at:string;actor_employee:string;before_data:EditingRow|null;after_data:EditingRow};
 const panel="rounded-xl border border-cyan-900/70 bg-slate-900/60 p-4";
 const input="rounded-lg border border-slate-600 bg-slate-800 p-2 text-sm w-full";
 const button="rounded-lg border border-cyan-800 px-3 py-2 text-sm disabled:opacity-40";
 const editorName=(id:string|null)=>EDITORS.find(e=>e.id===id)?.name||'Sem responsável';
 export function EditingControlView(){
- const {loggedEmployeeId}=useAgenda();
+ const {loggedEmployeeId,employees}=useAgenda();
+ const currentMember=employees.find(e=>e.id===loggedEmployeeId);
  const [month,setMonth]=useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date()));
  const [board,setBoard]=useState<EditingBoard|null>(null),[filter,setFilter]=useState('all'),[editor,setEditor]=useState(''),[search,setSearch]=useState(''),[query,setQuery]=useState(''),[after,setAfter]=useState(''),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [form,setForm]=useState<EditingRow|null>(null),[job,setJob]=useState<{month:string;requestId:string;changes:unknown[]}|null>(null),[saving,setSaving]=useState(false),[history,setHistory]=useState<Audit[]|null>(null),[historyBusy,setHistoryBusy]=useState(false);
- const allowed=isEditingTeam(loggedEmployeeId),canEdit=board?.can_edit&&loggedEmployeeId===EDITING_LEADER_ID;
+ const allowed=canViewEditing(currentMember?.funcao,loggedEmployeeId),canEdit=board?.can_edit&&loggedEmployeeId===EDITING_LEADER_ID;
  useEffect(()=>{const t=setTimeout(()=>{setQuery(search);setAfter('');},300);return()=>clearTimeout(t);},[search]);
  useEffect(()=>{if(!allowed)return;const abort=new AbortController();void Promise.resolve().then(()=>{if(abort.signal.aborted)return;setLoading(true);setError('');setBoard(null);return fetch('/api/editing?'+new URLSearchParams({month,filter,editor,search:query,after}),{cache:'no-store',signal:abort.signal}).then(async r=>{const data=await r.json();if(!r.ok)throw Error(data.error);setBoard(data);}).catch(e=>{if(!abort.signal.aborted)setError(e.message||'Falha ao carregar.');}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});});return()=>abort.abort();},[allowed,month,filter,editor,query,after,refresh]);
  async function save(){if(!form||!canEdit)return;const payload=job||{month,requestId:crypto.randomUUID(),changes:[{event_id:form.event_id,video_key:form.video_key,expected:form.revision,editor_id:form.editor_id,deadline:form.deadline,status:form.status,notes:form.notes,delivery_url:form.delivery_url}]};setJob(payload);setSaving(true);setError('');try{const r=await fetch('/api/editing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok){if(r.status<500)setJob(null);throw Error(data.error);}if(!data.saved)throw Error('A base não confirmou a alteração.');setForm(null);setJob(null);setMessage('Alteração confirmada e registrada no histórico.');setHistory(null);setRefresh(n=>n+1);}catch(e){setError(e instanceof Error?e.message:'Falha no envio. Tente novamente com o mesmo registro.');}finally{setSaving(false);}}

@@ -25,6 +25,8 @@ test('editing control: restricted team, leader writes, pagination, revisions and
  const board=async(after=null,filter='all')=>(await db.query("select agency_editing_board('2026-12-01',$1,100,$2) b",[after,filter])).rows[0].b;
  for(let i=0;i<3;i++){await login(i);assert.equal((await board()).can_edit,i===0);await assert.rejects(db.query('select * from agency_editing_tasks'),/permission denied/);}
  for(let i=3;i<5;i++){await login(i);await assert.rejects(board(),/equipe de/);}
+ await db.exec('reset role');await db.query("update agency_members set role=case when employee_id=$1 then 'gerente' else 'dono' end where employee_id=any($2)",[ids[4],[ids[3],ids[4]]]);
+ for(let i=3;i<5;i++){await login(i);assert.equal((await board()).can_edit,false);assert.equal((await db.query("select agency_editing_history('2026-12-01') h")).rows[0].h.rows.length,0);await assert.rejects(db.query("select agency_editing_update('2026-12-01','[]',$1)",[randomUUID()]),/Somente Guilherme/);}
  await login(0);let b=await board();assert.equal(b.summary.total,101);assert.equal(b.rows.length,100);assert.equal((await board(b.next_cursor)).rows.length,1);
  const row=b.rows[0],request=randomUUID();const changes=[{event_id:row.event_id,video_key:row.video_key,expected:0,editor_id:ids[1],deadline:'2026-01-01',status:'done',notes:'Teste',delivery_url:'https://example.com/video'}];
  const update=(payload=changes,key=request)=>db.query("select agency_editing_update('2026-12-01',$1,$2)",[JSON.stringify(payload),key]);

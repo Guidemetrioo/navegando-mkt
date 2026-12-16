@@ -1,4 +1,4 @@
-import { isEditingTeam } from './editing-control';
+import { canViewEditing } from './editing-control';
 import { isValidReceipt } from './reimbursement-receipt';
 import type { BancoHorasLancamento } from './clt-roster-engine';
 import type { Employee, Client, EventItem, PontoRegistro, MediaDeliverable, ReelMetric, ClientMention, TeamRole, DespesaGravacao, TransacaoFinanceira, FuncionarioSalario } from '../types/database';
@@ -95,7 +95,7 @@ const modules: Record<TeamRole, readonly string[]> = {
   interno: ['home','mes','semana','minha-agenda','ponto','banco-horas','briefing','reembolsos','feedback','arquivos'],
 };
 export function mayAccess(role: TeamRole | undefined, view: string, employeeId?: string | null): boolean {
-  if (view === 'controle-edicao') return Boolean(role && isEditingTeam(employeeId));
+  if (view === 'controle-edicao') return canViewEditing(role,employeeId);
   if (isFinanceMember(employeeId)) return ['ponto','financeiro','reembolsos'].includes(view);
   if (isReadOnlyViewer(employeeId)) return modules.gerente.includes(view);
   if (role === 'interno' && view === 'escala' && employeeId && SCHEDULE_VIEWER_IDS.has(employeeId)) return true;

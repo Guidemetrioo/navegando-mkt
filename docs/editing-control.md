@@ -1,8 +1,8 @@
 # Controle de edição — entrega preparada
 
 ## Acesso
-- Leitura: usr-guilherme-guimaraes, usr-matheus-malheiro e usr-carol, com cadastro ativo.
-- Escrita: somente usr-guilherme-guimaraes. A conta de gestão usr-guilherme é distinta e não recebe acesso.
+- Leitura: equipe de edição e membros ativos com perfil gerente ou dono, incluindo Alexandre (migração 036).
+- Escrita: somente usr-guilherme-guimaraes. A conta de gestão usr-guilherme é distinta e recebe apenas consulta.
 - Verificação na navegação e nas funções SQL; tabelas sem acesso direto para anon/authenticated.
 
 ## Operação
