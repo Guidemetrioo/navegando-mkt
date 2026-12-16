@@ -16,7 +16,7 @@ async function collect(bucket,prefix=''){
 }
 await collect('ponto-evidencias');
 if(tables.agency_records.some(r=>r.kind==='despesas'&&r.data.comprovante_storage_path)||tables.agency_audit.some(r=>r.kind==='despesas'&&(r.before_data?.comprovante_storage_path||r.after_data?.comprovante_storage_path)))await collect('reembolso-evidencias');
-const bundle={version:1,createdAt:new Date().toISOString(),source:url,schemaVersion:3,capturedAt:snapshot.data.capturedAt,manifest,tables,files,scope:'operational-data-and-evidence; excludes auth passwords and provider configuration'};
+const bundle={version:1,createdAt:new Date().toISOString(),source:url,schemaVersion:3,portfolioVersion:snapshot.data.portfolioVersion,capturedAt:snapshot.data.capturedAt,manifest,tables,files,scope:'operational-data-and-evidence; excludes auth passwords and provider configuration'};
 // Table reads share one database snapshot; immutable evidence is copied and checked against it.
 const encrypted=encryptBackup(bundle,process.env.BACKUP_ENCRYPTION_KEY);
 const report=verifyBundle(decryptBackup(encrypted,process.env.BACKUP_ENCRYPTION_KEY));

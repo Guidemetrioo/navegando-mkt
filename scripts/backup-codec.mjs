@@ -1,3 +1,5 @@
+export const PORTFOLIO_BACKUP_TABLES=['agency_editing_tasks', 'agency_editing_requests', 'agency_editing_audit', 'agency_editing_restaurants', 'agency_editing_restaurant_audit'];
+export function bundleTables(bundle){return ['agency_members','agency_records','agency_audit','agency_requests',...(bundle.tables.agency_feedback?['agency_feedback']:[]),...PORTFOLIO_BACKUP_TABLES.filter(n=>bundle.portfolioVersion===1||n in bundle.tables)];}
 import {createCipheriv,createDecipheriv,randomBytes,createHash} from 'node:crypto';
 export const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 function keyBytes(encoded){const key=Buffer.from(encoded||'','base64');if(key.length!==32)throw new Error('BACKUP_ENCRYPTION_KEY deve ser uma chave aleatória de 32 bytes em Base64.');return key;}
@@ -12,7 +14,7 @@ export function verifyBundle(bundle){
    if(!['ponto-evidencias','reembolso-evidencias'].includes(file.bucket||'ponto-evidencias'))throw new Error('Bucket inválido.');
    files.set((file.bucket||'ponto-evidencias')+'/'+file.path,file);
  }
- for(const name of ['agency_members','agency_records','agency_audit','agency_requests',...(bundle.tables.agency_feedback ? ['agency_feedback'] : [])]){
+ for(const name of bundleTables(bundle)){
    if(!Array.isArray(bundle.tables[name]))throw new Error(`Tabela ${name} ausente.`);
    if(bundle.manifest?.[name] && (bundle.manifest[name].count!==bundle.tables[name].length || bundle.manifest[name].sha256!==sha256(Buffer.from(JSON.stringify(bundle.tables[name]))))) throw new Error(`Manifesto divergente: ${name}.`);
  }

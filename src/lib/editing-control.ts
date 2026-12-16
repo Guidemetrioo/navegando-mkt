@@ -7,3 +7,6 @@ export type EditingRow={event_id:string;video_key:string;video_index:number;titl
 export type EditingSummary={total:number;done:number;editing:number;pending:number;unassigned:number;overdue:number;without_briefing:number;by_editor:{id:string;total:number;done:number;overdue:number}[]};
 export type EditingBoard={can_edit:boolean;filtered_total:number;rows:EditingRow[];summary:EditingSummary;next_cursor:string|null};
 export function editingProgress(summary:Pick<EditingSummary,'total'|'done'>){return summary.total?Math.round(summary.done*100/summary.total):0;}
+
+export type EditingRestaurant={client_id:string;restaurant:string;events:number;videos:number;done:number;editor_id:string|null;revision:number};
+export type RestaurantBoard={can_edit:boolean;rows:EditingRestaurant[];next_cursor:string|null;filtered_total:number;summary:{restaurants:number;videos:number;done:number;unassigned:number;by_editor:{id:string;restaurants:number;videos:number}[]}};

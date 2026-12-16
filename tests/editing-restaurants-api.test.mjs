@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require=createRequire(import.meta.url); require('./load-ts.cjs');
+const Module=require('node:module');
+let version=2, authError=null, user={id:'user-real'}, snapshotError=null, commitError=null;
+let calls=[],uploads=0;
+const defaultSnapshot={member:{user_id:'user-real',employee_id:'staff-real',role:'gerente'},records:[]};
+let snapshot=defaultSnapshot;
+let attachmentData=null;
+const client={auth:{getUser:async()=>({data:{user},error:authError})},rpc:async(name,args)=>{
+  calls.push({name,args});
+  if(name.startsWith('agency_editing_')||name==='agency_assign_editing_restaurant')return {data:commitError?null:{saved:true,rows:[]},error:commitError};
+  if(name==='agency_workspace_change_token') return {data:versionToken,error:tokenError};
+  if(name==='agency_workspace_version') return {data:version};
+  if(name==='agency_snapshot' || name==='agency_snapshot_compact') return {data:snapshot,error:snapshotError};
+  if(name==='agency_reimbursement_receipt') return {data:attachmentData};
+  if(name==='agency_request_result') return {data:null};
+  return {data:commitError?null:snapshot,error:commitError};
+},storage:{from:()=>({upload:async()=>{uploads++;return {};}})}};
+let versionToken=null,tokenError=null;
+const original=Module._load;
+Module._load=function(name,...rest){
+  if(name==='@/lib/supabase/server') return {createClient:async()=>client};
+  if(name==='@/lib/app-mode') return {IS_DEMO:false,HAS_CLOUD_CONFIG:true};
+  if(name==='next/navigation') return {unstable_rethrow:()=>{}};
+  if(name==='@/lib/server/geocoding') return {reverseStreet:async()=>null};
+  if(name==='next/headers') return {cookies:async()=>({delete:()=>{}})};
+  return original.call(this,name,...rest);
+};
+const restaurant=require('../src/app/api/editing/restaurants/route.ts');Module._load=original;
+const req=(origin='https://agency.test')=>new Request('https://agency.test/api/editing/restaurants',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({month:'2026-12',client_id:'fixture',editor_id:'usr-carol',expected:0,requestId:'11111111-1111-4111-8111-111111111111'})});
+test('restaurant API consults dedicated grouping and validates identity',async()=>{calls=[];const r=await restaurant.GET(new Request('https://agency.test/api/editing/restaurants?month=2026-12'));assert.equal(r.status,200);assert.deepEqual(calls.map(c=>c.name),['agency_editing_restaurants_board']);assert.match(r.headers.get('cache-control'),/no-store/);user=null;assert.equal((await restaurant.POST(req())).status,401);user={id:'user-real'};});
+test('restaurant assignment preserves origin, SQL permissions and optimistic conflict',async()=>{assert.equal((await restaurant.POST(req('https://evil.test'))).status,403);for(const [code,status]of [['42501',403],['40001',409],['PGRST202',503]]){commitError={code};assert.equal((await restaurant.POST(req())).status,status);}commitError=null;assert.equal((await restaurant.POST(req())).status,200);assert.equal(calls.at(-1).name,'agency_assign_editing_restaurant');});
+test('opening a restaurant loads only its briefings, while invalid months fail',async()=>{calls=[];assert.equal((await restaurant.GET(new Request('https://agency.test/api/editing/restaurants?month=2026-12&client=fixture'))).status,200);assert.equal(calls[0].name,'agency_editing_restaurant_briefings');assert.equal(calls[0].args.p_client,'fixture');assert.equal((await restaurant.GET(new Request('https://agency.test/api/editing/restaurants?month=2026-99'))).status,400);});
